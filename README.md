@@ -4,7 +4,7 @@
 
 ---
 
-## 📌 Project Overview
+## 📌 Project Overview:
 
 **MezFlow** is a Final Year Project for the BS Software Engineering (BSSE) degree at **SZABIST Islamabad**, supervised by **Muhammad Farooq**.
 
