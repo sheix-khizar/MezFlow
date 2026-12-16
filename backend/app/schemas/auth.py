@@ -92,6 +92,12 @@ class AuditLogResponse(BaseModel):
     created_at: datetime
 
 
+class RegisterSendVerificationRequest(BaseModel):
+    restaurant_name: str = Field(..., min_length=2, max_length=255)
+    manager_name: str = Field(..., min_length=2, max_length=100)
+    email: EmailStr
+
+
 class RestaurantRegisterRequest(BaseModel):
     restaurant_name: str = Field(..., min_length=2, max_length=255)
     manager_name: str = Field(..., min_length=2, max_length=100)
@@ -102,6 +108,9 @@ class RestaurantRegisterRequest(BaseModel):
     currency: str = Field("PKR", min_length=3, max_length=10)
     clerk_user_id: Optional[str] = None
     clerk_org_id: Optional[str] = None
+    verification_code: Optional[str] = Field(
+        None, min_length=6, max_length=6, pattern="^[0-9]{6}$", description="6-digit email verification code"
+    )
 
 
 class OnboardingRequest(BaseModel):

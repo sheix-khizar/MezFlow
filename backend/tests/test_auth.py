@@ -306,3 +306,67 @@ async def test_forgot_password_and_reset_flow(client: AsyncClient):
         "code": restore_code,
         "new_password": "manager123",
     })
+
+
+@pytest.mark.asyncio
+async def test_restaurant_registration_option1_with_email_otp(client: AsyncClient):
+    """TEST-M1-14: Option 1 - Verifies sending registration OTP via SMTP and completing registration with 6-digit code."""
+    reg_email = f"owner_{uuid.uuid4().hex[:6]}@example.com"
+    rest_name = f"Test Bistro {uuid.uuid4().hex[:4]}"
+
+    # 1. Send registration verification code
+    send_res = await client.post("/api/v1/auth/register/send-verification", json={
+        "restaurant_name": rest_name,
+        "manager_name": "Hamza Tariq",
+        "email": reg_email,
+    })
+    assert send_res.status_code == 200
+    send_data = send_res.json()
+    assert send_data["success"] is True
+    code = send_data.get("debug_code")
+    assert code is not None
+    assert len(code) == 6
+
+    # 2. Reject registration with wrong verification code
+    bad_res = await client.post("/api/v1/auth/register-restaurant", json={
+        "restaurant_name": rest_name,
+        "manager_name": "Hamza Tariq",
+        "email": reg_email,
+        "password": "validPassword123!",
+        "verification_code": "000000",
+    })
+    assert bad_res.status_code == 400
+    assert "code" in bad_res.json()["detail"].lower()
+
+    # 3. Successful registration with valid OTP code
+    good_res = await client.post("/api/v1/auth/register-restaurant", json={
+        "restaurant_name": rest_name,
+        "manager_name": "Hamza Tariq",
+        "email": reg_email,
+        "password": "validPassword123!",
+        "verification_code": code,
+        "currency": "PKR",
+    })
+    assert good_res.status_code == 201
+    res_data = good_res.json()
+    assert "access_token" in res_data
+    assert res_data["role"] == "manager"
+
+
+@pytest.mark.asyncio
+async def test_restaurant_registration_option3_google_sso(client: AsyncClient):
+    """TEST-M1-15: Option 3 - Verifies 1-Click Google SSO registration provisioning without OTP."""
+    google_email = f"google_user_{uuid.uuid4().hex[:6]}@gmail.com"
+    clerk_id = f"user_clerk_{uuid.uuid4().hex[:8]}"
+
+    res = await client.post("/api/v1/auth/register-restaurant", json={
+        "restaurant_name": "Fast Google Diner",
+        "manager_name": "Google Manager",
+        "email": google_email,
+        "clerk_user_id": clerk_id,
+        "currency": "PKR",
+    })
+    assert res.status_code == 201
+    data = res.json()
+    assert "access_token" in data
+    assert data["role"] == "manager"

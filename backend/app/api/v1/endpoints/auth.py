@@ -28,11 +28,13 @@ from app.schemas.auth import (
     UserResponse,
     AuditLogResponse,
     RestaurantRegisterRequest,
+    RegisterSendVerificationRequest,
     OnboardingRequest,
     ForgotPasswordRequest,
     ResetPasswordRequest,
 )
 from app.services.otp import OTPService
+from app.services.email_service import EmailService
 from app.services.audit import record_audit_log
 
 router = APIRouter()
@@ -413,14 +415,25 @@ async def login(
 @router.post("/request-otp", tags=["Authentication"])
 async def request_otp(data: OTPRequest):
     """
-    Requests a 6-digit one-time password sent to phone or email.
+    Requests a 6-digit one-time password sent to phone or email via SMTP (or terminal fallback).
     (FR-M1-01)
     """
     clean_destination = data.destination.strip().lower()
     code = await OTPService.request_otp(clean_destination)
+
+    channel = "terminal_fallback"
+    if "@" in clean_destination:
+        email_res = await EmailService.send_otp_email(
+            to_email=clean_destination,
+            otp_code=code,
+            purpose="One-Time Password Verification",
+        )
+        channel = email_res.get("channel", "terminal_fallback")
+
     return {
-        "message": "One-time password dispatched successfully.",
+        "message": f"One-time password dispatched successfully via {channel}.",
         "destination": clean_destination,
+        "delivery_channel": channel,
         # For development / testing convenience, include code ONLY in local development with DEBUG enabled
         "debug_otp": code if (settings.ENVIRONMENT == "development" and settings.DEBUG) else None,
     }
@@ -571,20 +584,25 @@ async def verify_otp(
 @router.post(
     "/forgot-password",
     tags=["Authentication"],
-    summary="Request a password reset OTP code (prints directly to terminal)",
+    summary="Request a password reset OTP code dispatched via SMTP email (or terminal fallback)",
 )
 async def forgot_password(
     data: ForgotPasswordRequest,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Validates that the user exists in PostgreSQL, generates a 6-digit OTP in Redis,
-    and prints it prominently to the backend terminal for local verification.
+    Validates that the user exists in PostgreSQL, generates a cryptographically secure
+    6-digit OTP in Redis/cache, and sends it via SMTP email. If SMTP is unconfigured,
+    it automatically falls back to terminal display for development and testing.
     """
     clean_email = data.email.strip().lower()
 
     # 1. Verify user exists in PostgreSQL
-    stmt = select(User).where(User.email == clean_email)
+    stmt = (
+        select(User)
+        .options(selectinload(User.profile))
+        .where(User.email == clean_email)
+    )
     res = await db.execute(stmt)
     user = res.scalar_one_or_none()
     if not user:
@@ -596,19 +614,21 @@ async def forgot_password(
     # 2. Generate and cache 6-digit OTP
     code = await OTPService.request_otp(f"reset:{clean_email}")
 
-    # 3. Print prominently to terminal
-    print("\n" + "=" * 60, flush=True)
-    print(f"🔑 [MEZFLOW PASSWORD RESET OTP]", flush=True)
-    print(f"📧 Account:       {clean_email}", flush=True)
-    print(f"🔢 6-Digit OTP:   >>> {code} <<<", flush=True)
-    print(f"⏳ Expiration:    5 minutes", flush=True)
-    print("=" * 60 + "\n", flush=True)
+    # 3. Dispatch via SMTP email service with non-blocking thread and terminal fallback
+    disp_name = user.profile.display_name if user.profile else None
+    email_result = await EmailService.send_otp_email(
+        to_email=clean_email,
+        otp_code=code,
+        display_name=disp_name,
+        purpose="Password Reset Verification",
+    )
 
     return {
         "success": True,
-        "message": f"Verification code generated and printed to terminal for '{clean_email}'.",
+        "message": f"Verification code has been dispatched to '{clean_email}'.",
+        "delivery_channel": email_result.get("channel", "smtp"),
         "email": clean_email,
-        "debug_code": code if settings.ENVIRONMENT == "development" else None,
+        "debug_code": code if (settings.DEBUG or email_result.get("channel") == "terminal_fallback") else None,
     }
 
 
@@ -800,6 +820,55 @@ async def list_audit_logs(
 
 
 @router.post(
+    "/register/send-verification",
+    tags=["Authentication", "Multi-Tenancy"],
+    summary="Send real 6-digit registration verification code and 1-click link via SMTP",
+)
+async def send_register_verification(
+    data: RegisterSendVerificationRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Validates that the email is not already taken, generates a cryptographically secure
+    6-digit OTP code, and dispatches it along with a 1-click verification link to the registrant's email
+    via SMTP (with automatic fallback to terminal display in development).
+    """
+    clean_email = data.email.strip().lower()
+
+    # 1. Check if email is already registered to an active workspace
+    stmt = select(User).where(User.email == clean_email)
+    existing_user = (await db.execute(stmt)).scalar_one_or_none()
+    if existing_user and existing_user.restaurant_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"An account with email '{clean_email}' already exists. Please sign in instead.",
+        )
+
+    # 2. Generate 6-digit OTP code in Redis / in-memory cache
+    code = await OTPService.request_otp(f"reg:{clean_email}")
+
+    # 3. Construct 1-click verification link
+    verification_link = f"{settings.FRONTEND_URL.rstrip('/')}/signup?action=verify&email={clean_email}&code={code}"
+
+    # 4. Dispatch via real SMTP email service with branded MezFlow HTML template
+    email_result = await EmailService.send_otp_email(
+        to_email=clean_email,
+        otp_code=code,
+        display_name=data.manager_name.strip(),
+        purpose="Restaurant Workspace Registration",
+        verification_link=verification_link,
+    )
+
+    return {
+        "success": True,
+        "message": f"Verification code & 1-click link dispatched to '{clean_email}'.",
+        "delivery_channel": email_result.get("channel", "smtp"),
+        "email": clean_email,
+        "debug_code": code if (settings.DEBUG or email_result.get("channel") == "terminal_fallback") else None,
+    }
+
+
+@router.post(
     "/register-restaurant",
     response_model=TokenResponse,
     status_code=status.HTTP_201_CREATED,
@@ -827,6 +896,20 @@ async def register_restaurant(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Either password or verified Clerk user ID must be provided.",
         )
+
+    # For standard email registration (Option 1), verify 6-digit email OTP
+    if not data.clerk_user_id:
+        if not data.verification_code:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Verification code is required to verify your business email.",
+            )
+        is_valid, err_msg = await OTPService.verify_otp(f"reg:{clean_email}", data.verification_code)
+        if not is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=err_msg or "Invalid or expired verification code. Please check your email or request a new code.",
+            )
 
     # 1. Check if user or clerk_user_id already registered
     existing_user_stmt = select(User).options(selectinload(User.restaurant), selectinload(User.profile)).where(

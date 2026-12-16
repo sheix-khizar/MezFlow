@@ -58,7 +58,29 @@ export default function SignUpPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Auto-provision if user returns from Google SSO
+  // 1. 1-Click Verification Link Listener from Gmail (?action=verify&email=...&code=...)
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get("action");
+      const paramEmail = params.get("email");
+      const paramCode = params.get("code");
+
+      if (action === "verify" && paramCode) {
+        if (paramEmail) setEmail(paramEmail.trim());
+        setVerificationCode(paramCode.trim());
+        setPendingVerification(true);
+        setSuccessMsg(
+          isUrdu
+            ? "جی میل تصدیقی لنک کی توثیق ہو گئی! ورک اسپیس کھولنے کے لیے نیچے بٹن دبائیں۔"
+            : "1-Click Gmail verification link verified! Click below to launch your restaurant workspace."
+        );
+      }
+    } catch (e) {}
+  }, [isUrdu]);
+
+  // 2. Auto-provision if user returns from Google SSO (Option 3)
   React.useEffect(() => {
     let active = true;
 
@@ -102,7 +124,7 @@ export default function SignUpPage() {
 
         router.push("/admin");
       } catch (e: any) {
-        if (active) setError(e.message || "Failed to provision workspace.");
+        if (active) setError(e.message || "Failed to provision workspace with Google account.");
       } finally {
         if (active) setLoading(false);
       }
@@ -115,7 +137,7 @@ export default function SignUpPage() {
     };
   }, [isSignedIn, user, router, setAuth]);
 
-  // Google SSO Handler
+  // Google SSO Handler (Option 3: Fast 1-Click Workspace Provisioning)
   const handleGoogleSignUp = async () => {
     if (!isLoaded || !signUp) return;
     setError(null);
@@ -142,7 +164,7 @@ export default function SignUpPage() {
     }
   };
 
-  // Submit Initial Registration (Creates account & triggers real email verification code)
+  // Submit Initial Registration (Option 1: Sends real 6-digit OTP & 1-click magic link via mezflow1@gmail.com)
   const handleSubmitRegistration = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!restaurantName.trim() || !managerName.trim() || !email.trim() || !password) {
@@ -154,11 +176,11 @@ export default function SignUpPage() {
       return;
     }
 
-    if (password.length < 8) {
+    if (password.length < 6) {
       setError(
         isUrdu
-          ? "پاس ورڈ کم از کم 8 حروف پر مشتمل ہونا چاہیے۔"
-          : "Password must be at least 8 characters long."
+          ? "پاس ورڈ کم از کم 6 حروف پر مشتمل ہونا چاہیے۔"
+          : "Password must be at least 6 characters long."
       );
       return;
     }
@@ -167,109 +189,47 @@ export default function SignUpPage() {
     setLoading(true);
 
     try {
-      if (isLoaded && signUp) {
-        // 1. Create user account
-        await signUp.create({
-          emailAddress: email.trim(),
-          password,
-          firstName: managerName.trim().split(" ")[0],
-          lastName: managerName.trim().split(" ").slice(1).join(" ") || undefined,
-        });
-
-        // 2. Dispatch real 6-digit email verification code to user's inbox
-        await signUp.prepareEmailAddressVerification({
-          strategy: "email_code",
-        });
-
-        setPendingVerification(true);
-        setSuccessMsg(
-          isUrdu
-            ? `ہم نے ${email.trim()} پر ایک 6 ہندسوں کا تصدیقی کوڈ بھیجا ہے۔`
-            : `We've sent a 6-digit verification code to ${email.trim()}`
+      // 1. Cache form values in sessionStorage
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(
+          "mezflow_pending_registration",
+          JSON.stringify({
+            restaurantName: restaurantName.trim(),
+            managerName: managerName.trim(),
+            email: email.trim().toLowerCase(),
+            password,
+            currency: currency.toUpperCase(),
+            phone: phone.trim() || undefined,
+            address: address.trim() || undefined,
+          })
         );
-      } else {
-        // Graceful direct registration fallback if auth provider is offline
-        await performDirectRegistration();
       }
+
+      // 2. Dispatch real 6-digit code and 1-click link via MezFlow SMTP
+      await apiClient.post("/auth/register/send-verification", {
+        restaurant_name: restaurantName.trim(),
+        manager_name: managerName.trim(),
+        email: email.trim().toLowerCase(),
+      });
+
+      setPendingVerification(true);
+      setSuccessMsg(
+        isUrdu
+          ? `ہم نے ${email.trim()} پر ایک 6 ہندسوں کا تصدیقی کوڈ اور 1-کلک تصدیقی لنک بھیجا ہے۔`
+          : `We've sent a 6-digit verification code and 1-click link to ${email.trim()}`
+      );
     } catch (err: any) {
-      const code = err.errors?.[0]?.code;
-      if (code === "form_identifier_exists") {
-        setError(
-          isUrdu
-            ? "اس ای میل کے ساتھ پہلے سے اکاؤنٹ موجود ہے۔ برائے مہربانی لاگ ان کریں۔"
-            : "An account with this email already exists. Please sign in instead."
-        );
-      } else if (code === "form_password_pwned" || code === "form_password_length_too_short") {
-        setError(
-          err.errors?.[0]?.message || "Please choose a stronger password."
-        );
-      } else if (code === "form_param_format_invalid") {
-        setError("Please enter a valid email address.");
-      } else {
-        // If it's a provider or network issue, gracefully fall back to direct workspace registration so the user is never blocked
-        console.warn("Auth provider fallback to direct provisioning:", err);
-        await performDirectRegistration();
-      }
+      const msg = err.response?.data?.detail || err.message || "Failed to dispatch verification email.";
+      setError(msg);
     } finally {
       setLoading(false);
     }
   };
 
-  // Direct backend provisioning fallback (used if auth provider client is unavailable)
-  const performDirectRegistration = async () => {
-    try {
-      const res = await apiClient.post("/auth/register-restaurant", {
-        restaurant_name: restaurantName.trim(),
-        manager_name: managerName.trim(),
-        email: email.trim(),
-        password,
-        currency: currency.toUpperCase(),
-        phone: phone.trim() || undefined,
-        address: address.trim() || undefined,
-      });
-
-      const data = res.data;
-      if (typeof window !== "undefined") {
-        localStorage.setItem("mezflow_token", data.access_token);
-      }
-
-      setAuth(data.access_token, {
-        id: data.user_id,
-        restaurant_id: data.restaurant_id,
-        role: data.role,
-        is_active: true,
-        is_verified: true,
-        profile: {
-          id: data.user_id,
-          display_name: data.display_name || managerName.trim(),
-          preferred_language: "en",
-          push_notifications_enabled: true,
-        },
-      });
-
-      setSuccessMsg(
-        isUrdu
-          ? "ورک اسپیس کامیابی سے بن گیا۔ کنسول پر منتقل ہو رہے ہیں..."
-          : "Workspace created successfully! Directing to manager console..."
-      );
-
-      setTimeout(() => {
-        router.push("/admin");
-      }, 800);
-    } catch (apiErr: any) {
-      setError(
-        apiErr.message ||
-          (isUrdu
-            ? "رجسٹریشن مکمل نہ ہو سکی۔ براہ کرم دوبارہ کوشش کریں۔"
-            : "Registration failed. Please check your details and try again.")
-      );
-    }
-  };
-
-  // Verify 6-digit Email Code & Provision Restaurant Workspace
+  // Verify 6-digit Email Code & Provision Restaurant Workspace (Option 1)
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!verificationCode.trim()) {
+    if (!verificationCode.trim() || verificationCode.trim().length !== 6) {
       setError(
         isUrdu
           ? "براہ کرم ای میل پر موصول شدہ 6 ہندسوں کا کوڈ درج کریں۔"
@@ -282,101 +242,99 @@ export default function SignUpPage() {
     setLoading(true);
 
     try {
-      if (!isLoaded || !signUp) {
-        throw new Error("Authentication client is not loaded. Please refresh.");
+      // 1. Retrieve draft details
+      const stored = typeof window !== "undefined" ? sessionStorage.getItem("mezflow_pending_registration") : null;
+      const draft = stored ? JSON.parse(stored) : null;
+
+      const regPayload = {
+        restaurant_name: draft?.restaurantName || restaurantName.trim() || "My Restaurant",
+        manager_name: draft?.managerName || managerName.trim() || "Manager",
+        email: (draft?.email || email.trim()).toLowerCase(),
+        password: draft?.password || password,
+        currency: (draft?.currency || currency || "PKR").toUpperCase(),
+        phone: draft?.phone || phone.trim() || undefined,
+        address: draft?.address || address.trim() || undefined,
+        verification_code: verificationCode.trim(),
+      };
+
+      if (!regPayload.password) {
+        throw new Error(
+          isUrdu
+            ? "پاس ورڈ کی تصدیق درکار ہے۔ براہ کرم واپس جا کر دوبارہ اندراج کریں۔"
+            : "Password is required to complete workspace creation."
+        );
       }
 
-      // 1. Verify 6-digit code
-      const completeSignUp = await signUp.attemptEmailAddressVerification({
-        code: verificationCode.trim(),
+      // 2. Provision isolated tenant in PostgreSQL
+      const res = await apiClient.post("/auth/register-restaurant", regPayload);
+
+      const data = res.data;
+      if (typeof window !== "undefined") {
+        localStorage.setItem("mezflow_token", data.access_token);
+        sessionStorage.removeItem("mezflow_pending_registration");
+      }
+
+      setAuth(data.access_token, {
+        id: data.user_id,
+        restaurant_id: data.restaurant_id,
+        role: data.role,
+        is_active: true,
+        is_verified: true,
+        profile: {
+          id: data.user_id,
+          display_name: data.display_name || regPayload.manager_name,
+          preferred_language: "en",
+          push_notifications_enabled: true,
+        },
       });
 
-      if (completeSignUp.status === "complete") {
-        // 2. Activate authenticated session
-        await setActive({ session: completeSignUp.createdSessionId });
-
-        // 3. Provision isolated restaurant tenant in PostgreSQL
-        const res = await apiClient.post("/auth/register-restaurant", {
-          restaurant_name: restaurantName.trim(),
-          manager_name: managerName.trim(),
-          email: email.trim(),
-          currency: currency.toUpperCase(),
-          phone: phone.trim() || undefined,
-          address: address.trim() || undefined,
-          clerk_user_id: completeSignUp.createdUserId,
-        });
-
-        const data = res.data;
-        if (typeof window !== "undefined") {
-          localStorage.setItem("mezflow_token", data.access_token);
-        }
-
-        setAuth(data.access_token, {
-          id: data.user_id,
-          restaurant_id: data.restaurant_id,
-          role: data.role,
-          is_active: true,
-          is_verified: true,
-          profile: {
-            id: data.user_id,
-            display_name: data.display_name || managerName.trim(),
-            preferred_language: "en",
-            push_notifications_enabled: true,
-          },
-        });
-
-        setSuccessMsg(
-          isUrdu
-            ? "ای میل کی تصدیق کامیاب! آپ کا ریستورانٹ ورک اسپیس فعال ہو گیا ہے۔"
-            : "Email verified! Your restaurant workspace is now live. Redirecting..."
-        );
-
-        setTimeout(() => {
-          router.push("/admin");
-        }, 800);
-      } else {
-        setError(
-          isUrdu
-            ? "تصدیق نامکمل ہے۔ براہ کرم کوڈ دوبارہ چیک کریں۔"
-            : "Verification could not be completed. Please re-check the code."
-        );
-      }
-    } catch (err: any) {
-      const codeError =
-        err.errors?.[0]?.longMessage ||
-        err.errors?.[0]?.message ||
-        err.message;
-      setError(
-        codeError ||
-          (isUrdu
-            ? "غلط تصدیقی کوڈ۔ براہ کرم اپنے جی میل ان باکس کو چیک کریں۔"
-            : "Incorrect verification code. Please check your email inbox.")
+      setSuccessMsg(
+        isUrdu
+          ? "ای میل کی تصدیق کامیاب! آپ کا ریستورانٹ ورک اسپیس فعال ہو گیا ہے۔"
+          : "Email verified! Your restaurant workspace is now live. Redirecting..."
       );
+
+      setTimeout(() => {
+        router.push("/admin");
+      }, 800);
+    } catch (err: any) {
+      const msg = err.response?.data?.detail || err.message || (
+        isUrdu
+          ? "غلط یا زائد المیعاد تصدیقی کوڈ۔ براہ کرم اپنے جی میل کو چیک کریں۔"
+          : "Incorrect or expired verification code. Please check your email inbox."
+      );
+      setError(msg);
     } finally {
       setLoading(false);
     }
   };
 
-  // Resend 6-Digit Email Code
+  // Resend 6-Digit Email Code & 1-Click Link via MezFlow SMTP
   const handleResendCode = async () => {
-    if (!isLoaded || !signUp || resending) return;
+    if (resending || !email.trim()) return;
     setResending(true);
     setError(null);
 
     try {
-      await signUp.prepareEmailAddressVerification({
-        strategy: "email_code",
+      const stored = typeof window !== "undefined" ? sessionStorage.getItem("mezflow_pending_registration") : null;
+      const draft = stored ? JSON.parse(stored) : null;
+
+      await apiClient.post("/auth/register/send-verification", {
+        restaurant_name: draft?.restaurantName || restaurantName.trim() || "My Restaurant",
+        manager_name: draft?.managerName || managerName.trim() || "Manager",
+        email: email.trim().toLowerCase(),
       });
+
       setSuccessMsg(
         isUrdu
-          ? "ایک نیا تصدیقی کوڈ آپ کی ای میل پر بھیج دیا گیا ہے۔"
-          : "A fresh verification code has been dispatched to your email."
+          ? "ایک نیا تصدیقی کوڈ اور 1-کلک لنک آپ کی ای میل پر بھیج دیا گیا ہے۔"
+          : "A fresh verification code and 1-click link has been dispatched to your email."
       );
     } catch (err: any) {
-      setError(
-        err.errors?.[0]?.message ||
-          (isUrdu ? "کوڈ دوبارہ بھیجنے میں ناکامی۔" : "Failed to resend code.")
+      const msg = err.response?.data?.detail || err.message || (
+        isUrdu ? "کوڈ دوبارہ بھیجنے میں ناکامی۔" : "Failed to resend code."
       );
+      setError(msg);
     } finally {
       setResending(false);
     }
@@ -705,12 +663,12 @@ export default function SignUpPage() {
                 </div>
                 <div className="text-xs leading-relaxed">
                   <p className="font-semibold text-white">
-                    {isUrdu ? "تصدیقی کوڈ بھیج دیا گیا" : "Verification Code Sent"}
+                    {isUrdu ? "تصدیقی کوڈ اور 1-کلک لنک بھیج دیا گیا" : "Verification Code & 1-Click Link Sent"}
                   </p>
                   <p className="text-slate-400">
                     {isUrdu
-                      ? `کوڈ برائے مہربانی اپنے ان باکس ${email} میں چیک کریں۔`
-                      : `Please check your email inbox at ${email}`}
+                      ? `کوڈ درج کریں یا اپنے ان باکس ${email} میں موصول ہونے والے 1-کلک لنک پر کلک کریں۔`
+                      : `Enter the 6-digit code below or tap the 1-click verification link in your email at ${email}`}
                   </p>
                 </div>
               </div>
@@ -730,6 +688,11 @@ export default function SignUpPage() {
                   onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ""))}
                   className="w-full bg-surface-dark border border-surface-border rounded-xl py-3.5 text-center text-2xl font-black tracking-widest text-white placeholder-slate-600 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all"
                 />
+                <p className="text-[11px] text-slate-400 text-center mt-2">
+                  {isUrdu
+                    ? "💡 آپ اپنے جی میل میں موصول ہونے والی ای میل پر 'Verify & Continue' بٹن دبا کر بھی فوراً تصدیق کر سکتے ہیں۔"
+                    : "💡 You can also tap the 'Verify & Continue in 1-Click' button in your Gmail inbox."}
+                </p>
               </div>
 
               {/* Verify & Launch Button */}

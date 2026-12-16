@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
     API_V1_STR: str = "/api/v1"
+    FRONTEND_URL: str = "http://localhost:3000"
 
     # Security
     SECRET_KEY: str = "temporary-dev-secret-key-change-in-production"
@@ -31,6 +32,16 @@ class Settings(BaseSettings):
 
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
+
+    # SMTP Email Configuration
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 587
+    SMTP_USER: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_TLS: bool = True
+    SMTP_SSL: bool = False
+    EMAILS_FROM_EMAIL: str = "noreply@mezflow.com"
+    EMAILS_FROM_NAME: str = "MezFlow Operations"
 
     # CORS
     BACKEND_CORS_ORIGINS: List[str] = [

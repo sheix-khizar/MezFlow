@@ -68,10 +68,10 @@ apiClient.interceptors.request.use(
   (error: AxiosError) => Promise.reject(error)
 );
 
-// Response interceptor: Auto-retry on cold-start timeouts and uniform error formatting
+// Response interceptor: Auto-retry on cold-start timeouts and uniform readable error formatting
 apiClient.interceptors.response.use(
   (response) => response,
-  async (error: AxiosError<{ detail?: string }>) => {
+  async (error: AxiosError<any>) => {
     const originalRequest = error.config as
       | (InternalAxiosRequestConfig & { _retry?: boolean })
       | undefined;
@@ -92,10 +92,34 @@ apiClient.interceptors.response.use(
       }
     }
 
-    const message =
-      error.response?.data?.detail ||
-      error.message ||
-      "An unexpected network error occurred.";
+    // Extract human-readable error message from backend response
+    let message = "An unexpected network error occurred.";
+
+    if (error.response?.data) {
+      const data = error.response.data;
+
+      if (typeof data.detail === "string") {
+        message = data.detail;
+      } else if (Array.isArray(data.detail)) {
+        // FastAPI / Pydantic v2 validation error array: [{loc: [...], msg: "...", type: "..."}]
+        message = data.detail
+          .map((item: any) => {
+            const loc = Array.isArray(item.loc)
+              ? item.loc.filter((part: any) => part !== "body").join(" ")
+              : "";
+            const msg = item.msg || "Invalid value";
+            return loc ? `${loc}: ${msg}` : msg;
+          })
+          .join(" • ");
+      } else if (data.message && typeof data.message === "string") {
+        message = data.message;
+      } else if (typeof data === "string") {
+        message = data;
+      }
+    } else if (error.message) {
+      message = error.message;
+    }
+
     return Promise.reject(new Error(message));
   }
 );

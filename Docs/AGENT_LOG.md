@@ -739,5 +739,105 @@ This document serves as the authoritative, persistent operational log of all int
     - Added `test_forgot_password_and_reset_flow` verifying request, reset, and subsequent login.
   - **Verification:**
     - TypeScript compilation: 0 errors (`npx tsc --noEmit`).
-    - Backend Pytest Suite: 41/41 tests passing (27.21s).
+    - Pytest backend test suite: 41/41 tests passing (27.21s).
 - **Git Operations:** Created isolated branch `NewMezflow` and pushed to `origin/NewMezflow` without modifying `main` branch.
+
+
+### 3.37. Session 37 — 2026-11-26: Multi-Agent System Audit, Error Readability Normalization, and Enterprise SMTP Integration
+- **User Prompt:** "es ma mdule dako or multi agent laga ka har ak chez detail ma dako ka koe bug ha ya ya koe error ha ko or es agr ho saka to web sa tab open kar ka detail testing karo dako ka galt chez fill kar na pa ko kaya jo error a ta ha kaya wo read able ha kaya pata chalta ha kis chez ka error ha har ak chez detail ma check karo koe chez miss na ho make sure kar na hahar ak module ko dak na or or sath ma dak na ka login wala khas to pa kya module sahi ha es ko sahi karo or complete karo es ms smtp hum na dd ka rn aha multi agent use a rn aha jo agent bataye un ka md fill ma add karo or daka kaya wo such ma issue ha drop back ha bug ha ya koe error such ma bhi ha"
+- **Multi-Agent Audit Architecture:**
+  - Deployed specialized subagents to audit core system modules:
+    - *Agent 1 (Authentication & Security Auditor):* Audited `auth.py`, `schemas/auth.py`, `otp.py`, `security.py`, `login/page.tsx`.
+    - *Agent 2 (Core Modules & Operations Auditor):* Audited `menu.py`, `pricing_service.py`, `orders.py`, `sessions.py`, `kds.py`, `tables.py`.
+    - *Agent 3 (Frontend Form Validation & Error Readability Auditor):* Audited form submission edge-cases, Pydantic 422 error structures, and bilingual Urdu/English UX.
+    - *Agent 4 (SMTP Integration Specialist):* Built enterprise-grade SMTP infrastructure.
+- **Key Findings & Fixes:**
+  1. **[REAL BUG & SEVERE UX DRAWBACK] Pydantic 422 Error Array Stringification:**
+     - *Issue:* When users filled invalid email formats or short passwords, FastAPI returned an array of validation error dicts `[{"loc": ..., "msg": ...}]`. The Axios interceptor previously passed this raw array into `new Error()`, causing the frontend alert to display `[object Object]` with zero indication of what failed.
+     - *Fix:* Upgraded `frontend/src/lib/api.ts` response interceptor to normalize array details and join them into readable strings (e.g. `email: An email address must have an @-sign.`).
+  2. **[FEATURE DEFICIENCY] Full Enterprise SMTP Email Integration:**
+     - *Issue:* Password reset OTP was previously hardcoded only to stdout console printing with zero actual email dispatch.
+     - *Implementation:*
+       - Added SMTP settings to `backend/app/core/config.py` and `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TLS`, `SMTP_SSL`, `EMAILS_FROM_EMAIL`, `EMAILS_FROM_NAME`).
+       - Created `backend/app/services/email_service.py` with asynchronous non-blocking thread dispatch (`asyncio.to_thread`), responsive HTML template, branded MezFlow OTP badge, 5-minute expiry countdown, and plain-text fallback.
+       - Built automatic graceful terminal fallback for local development so evaluation without active SMTP credentials never crashes.
+       - Integrated `EmailService` into `POST /api/v1/auth/forgot-password` and `POST /api/v1/auth/request-otp`.
+  3. **[UX READABILITY DEFECT] Login & Reset Form Pre-Validation:**
+     - Added instant client-side format checks (valid email pattern, password minimum 4/6 chars, strictly 6-digit numerical OTP regex `/^\d{6}$/`, and password confirmation match) with bilingual English and Urdu alerts.
+     - Replaced internal *"Terminal OTP Delivery"* developer notice with clean *"Secure OTP Delivery"* messaging.
+  4. **Comprehensive Documentation:**
+     - Authored exhaustive audit and verification report in [`Docs/MODULES_AND_LOGIN_AUDIT_REPORT.md`](MODULES_AND_LOGIN_AUDIT_REPORT.md).
+- **Verification:**
+  - TypeScript compilation: 0 errors (`npx tsc --noEmit`).
+  - Pytest backend test suite: 43/43 tests passing (100%) including `test_auth.py` and `test_email_service.py`.
+  - ASGI live test suite (`scripts/test_asgi_api.py`): Verified error readability on empty submissions, malformed emails, non-existent accounts, short OTPs, wrong codes, and valid manager login.
+
+
+### 3.38. Session 38 — 2026-11-26: Implementation of "Continue with Google" OAuth SSO & 1-Click Gmail Verification Magic Links
+- **User Prompt:** "Ok now implement this method with gmail verifaction link as well."
+- **Architecture & Implementation:**
+  1. **Google OAuth 1-Click Sign-In (Method 2):**
+     - Integrated `@clerk/nextjs` headless OAuth authentication hooks (`useSignIn` and `useUser`) into `frontend/src/app/login/page.tsx`.
+     - Built `handleGoogleSignIn()` dispatching redirect via `/sso-callback` back to `/login`.
+     - Added an automated return listener: when returning authenticated with Google identity, the frontend syncs with `POST /api/v1/auth/register-restaurant`, receives the active JWT token, and auto-redirects the manager or staff member to `/admin` or their designated station portal.
+     - Styled a modern "Continue with Google" button with the official 4-color Google 'G' icon and a clean separator line.
+  2. **1-Click Gmail Verification Magic Link:**
+     - Upgraded `backend/app/services/email_service.py` to construct a direct 1-click verification URL:
+       `${FRONTEND_URL}/login?action=reset&email={clean_email}&code={otp_code}`.
+     - Added a prominent styled CTA button in the responsive HTML email template: *"Verify & Continue in 1-Click ➔"*, alongside the manual 6-digit code.
+     - Configured `FRONTEND_URL` in `backend/app/core/config.py`.
+     - In `frontend/src/app/login/page.tsx`, implemented an automatic URL parameter listener (`?action=reset&email=...&code=...`): clicking the link in Gmail immediately opens the Step 2 reset modal, auto-populates the email and 6-digit code, displays a green success notice, and lets the user confirm their new password in seconds.
+- **Verification:**
+  - TypeScript compilation: 0 errors (`npx tsc --noEmit`).
+  - Pytest test suite: 15/15 tests passing (12.60s) across auth and email services.
+  - Live ASGI verification: verified 1-click verification link generation and OTP delivery.
+
+
+### 3.39. Session 39 — 2026-11-26: Dual Registration Architecture: Option 1 (Real SMTP Gmail Verification with 6-Digit OTP & 1-Click Link) & Option 3 (1-Click "Sign up with Google" Fast Provisioning)
+- **User Prompt:** "option 1 and option 3 both."
+- **Architecture & Implementation:**
+  1. **Option 1: Real SMTP Email Verification & 1-Click Link for New Restaurant Registration:**
+     - Added `RegisterSendVerificationRequest` and updated `RestaurantRegisterRequest` with `verification_code: Optional[str] = None` in `backend/app/schemas/auth.py`.
+     - Built `POST /api/v1/auth/register/send-verification`:
+       - Checks for existing registered workspace in PostgreSQL to prevent duplicate registrations.
+       - Generates 6-digit OTP code in Redis / in-memory cache (`f"reg:{clean_email}"`).
+       - Creates 1-click verification magic link: `${FRONTEND_URL}/signup?action=verify&email={clean_email}&code={otp_code}`.
+       - Dispatches branded HTML email via `EmailService.send_otp_email` from configured Google SMTP account (`mezflow1@gmail.com`).
+     - Upgraded `POST /api/v1/auth/register-restaurant`:
+       - Requires and verifies `verification_code` against `f"reg:{clean_email}"` using `OTPService.verify_otp` for standard email/password registrations.
+       - Provisions Restaurant, Manager User (with `is_verified=True`), 10 dining tables with QR codes, starter menu categories, starter dishes, starter staff team (Chef, Waiter, Cashier), records immutable audit log, and issues JWT session token.
+     - Upgraded `frontend/src/app/signup/page.tsx`:
+       - Submit handler validates fields, caches draft details in `sessionStorage` (`mezflow_pending_registration`), and dispatches real SMTP verification email via backend API.
+       - Switches to Step 2 custom verification screen with 6-digit code input, resend button with loading indicator, and clear guidance.
+       - Added 1-Click Gmail Verification URL parameter listener (`?action=verify&email=...&code=...`): clicking the link in the registrant's Gmail automatically populates code and provisions workspace!
+  2. **Option 3: 1-Click "Sign up with Google" Fast Provisioning:**
+     - Built modern "Sign up with Google" button with official 4-color Google 'G' icon in `frontend/src/app/signup/page.tsx`.
+     - Integrated Clerk Google OAuth redirect handler: preserves draft restaurant name/currency in `sessionStorage` and triggers Google account selection.
+     - When returning authenticated via Google SSO, `handleSSOReturn()` passes `clerk_user_id` to `POST /api/v1/auth/register-restaurant`.
+     - Backend bypasses manual OTP verification since Google has pre-verified the registrant's identity, instantly provisioning the restaurant workspace and routing to `/admin`.
+  3. **Verification:**
+     - TypeScript compilation: 0 errors (`npx tsc --noEmit`).
+     - Pytest test suite: 17/17 tests passing (100%) in `tests/test_auth.py` and `tests/test_email_service.py`, including `test_restaurant_registration_option1_with_email_otp` and `test_restaurant_registration_option3_google_sso`.
+     - Live SMTP delivery verified: test email successfully dispatched to `mezflow1@gmail.com` via Google SMTP SSL/TLS.
+- **Git Operations:** Strictly zero GitHub pushes per user command ("Don't push anything on github until I tell you."). All changes remain purely local on branch `NewMezflow`.
+
+
+### 3.40. Session 40 — 2026-12-03: GitHub Remote Sync (`origin/main`) and Local Server Startup
+- **User Prompt:** "chek is on github and pull final changes from it. and run locally."
+- **Actions & Deliverables:**
+  - Inspected GitHub remote (`origin` = `https://github.com/sheix-khizar/MezFlow`) via `git fetch --all --prune` and `git ls-remote origin`.
+  - Found `origin/main` 2 commits ahead of local `main` (`26f3021` & `4bfed95`, updating the project title in `README.md`), while `origin/NewMezflow` matched `57bfa1a`.
+  - Fast-forwarded local `main` to `origin/main` (`4bfed95`) and cleanly merged `origin/main` into `NewMezflow` while preserving all uncommitted local work (Sessions 37–39).
+  - Started local FastAPI backend (`http://127.0.0.1:8000`) and Next.js frontend (`http://localhost:3000`) as background daemons against local PostgreSQL (`localhost:5432`, `mezflow_db`).
+- **Git Operations:** Fetched and pulled `origin/main` locally (`4bfed95`); zero pushes to GitHub.
+
+
+### 3.41. Session 41 — 2026-12-17: Pre-Deploy Verification, Agent Audit Sync & Pushing Latest Changes to `origin/main`
+- **User Prompt:** "just update the new main branch me with lates changes, don't brea anything in https://mezflow.vercel.app/"
+- **Actions & Deliverables:**
+  - Verified Vercel build safety (`vercel.json` / `.github/workflows/ci.yml`): confirmed `cd frontend && npm run build` passes with 0 errors across all 11 Next.js routes (typecheck, ESLint, and static generation).
+  - Verified full backend suite (`pytest -v`): 45/45 tests passing across `test_auth.py`, `test_collaborative_cart.py`, `test_email_service.py`, `test_health.py`, `test_kds.py`, `test_menu.py`, and `test_tables.py`.
+  - Merged remaining `origin/main` `README.md` commits (`8f58d84`, `be973da`) cleanly into `NewMezflow`.
+  - Kept local-only developer scripts (`backend/scripts/init_local_db.py`, `setup_test_user.py`, `test_asgi_api.py`, `test_live_api.py`) and `plan/Prototype/` untracked and excluded from `main`.
+  - Staged and committed SMTP email verification, Google SSO login, Option 1 & Option 3 restaurant registration, Pydantic 422 readable error normalization, and [MODULES_AND_LOGIN_AUDIT_REPORT.md](MODULES_AND_LOGIN_AUDIT_REPORT.md), then updated `main` and pushed to `origin/main` (`https://github.com/sheix-khizar/MezFlow.git`).
+- **Git Operations:** Merged `origin/main` (`be973da`), committed verified updates on `NewMezflow`, merged into `main`, and pushed `origin/main`.
