@@ -1,10 +1,10 @@
-# MezFlow — Real Time Restaurant Dining & Kitchen Operations Management System
+# MezFlow — A Real Time Restaurant Dining & Kitchen Operations Management System
 
 > **A synchronized, zero-install web platform connecting customer ordering, single-screen kitchen display operations, and table lifecycle management for small and medium size restaurants.**
 
 ---
 
-## 📌 Project Overview
+## 📌 Project Overview:
 
 **MezFlow** is a Final Year Project for the BS Software Engineering (BSSE) degree at **SZABIST Islamabad**, supervised by **Muhammad Farooq**.
 
