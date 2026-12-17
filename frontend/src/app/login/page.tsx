@@ -29,8 +29,8 @@ export default function LoginPage() {
   const { setAuth, language } = useAuthStore();
   const isUrdu = language === "ur";
 
-  // Google SSO via Clerk
-  const { isLoaded: isSignInLoaded, signIn } = useSignIn();
+  // Google SSO via Clerk Core 3
+  const { signIn, fetchStatus } = useSignIn();
   const { isSignedIn, user } = useUser();
   const [googleLoading, setGoogleLoading] = useState(false);
 
@@ -169,21 +169,35 @@ export default function LoginPage() {
     };
   }, [isSignedIn, user, isUrdu]);
 
-  // Google SSO Click Action
+  // Google SSO Click Action (Clerk Core 3)
   const handleGoogleSignIn = async () => {
-    if (!isSignInLoaded || !signIn) return;
+    if (!signIn || fetchStatus === "fetching") return;
     setGoogleLoading(true);
     setError(null);
     try {
-      await signIn.authenticateWithRedirect({
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("mezflow_sso_origin", "/login");
+      }
+      const { error: ssoError } = await signIn.sso({
         strategy: "oauth_google",
-        redirectUrl: "/sso-callback",
-        redirectUrlComplete: "/login",
+        redirectCallbackUrl: "/sso-callback?from=login",
+        redirectUrl: "/login",
       });
+      if (ssoError) {
+        setGoogleLoading(false);
+        setError(
+          ssoError.longMessage ||
+            ssoError.message ||
+            (isUrdu
+              ? "گوگل سائن ان شروع کرنے میں ناکامی۔"
+              : "Failed to initiate Google Sign-In.")
+        );
+      }
     } catch (err: any) {
       setGoogleLoading(false);
       setError(
         err.errors?.[0]?.message ||
+          err.message ||
           (isUrdu
             ? "گوگل سائن ان شروع کرنے میں ناکامی۔"
             : "Failed to initiate Google Sign-In.")

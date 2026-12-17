@@ -33,8 +33,8 @@ export default function SignUpPage() {
   const { setAuth, language } = useAuthStore();
   const isUrdu = language === "ur";
 
-  // Headless Clerk SDK Hooks (100% custom UI, zero external vendor widgets)
-  const { isLoaded, signUp, setActive } = useSignUp();
+  // Headless Clerk Core 3 SDK Hooks (100% custom UI, zero external vendor widgets)
+  const { signUp, fetchStatus } = useSignUp();
   const { isSignedIn } = useAuth();
   const { user } = useUser();
 
@@ -137,12 +137,13 @@ export default function SignUpPage() {
     };
   }, [isSignedIn, user, router, setAuth]);
 
-  // Google SSO Handler (Option 3: Fast 1-Click Workspace Provisioning)
+  // Google SSO Handler (Option 3: Fast 1-Click Workspace Provisioning via Clerk Core 3)
   const handleGoogleSignUp = async () => {
-    if (!isLoaded || !signUp) return;
+    if (!signUp || fetchStatus === "fetching") return;
     setError(null);
     try {
       if (typeof window !== "undefined") {
+        sessionStorage.setItem("mezflow_sso_origin", "/signup");
         sessionStorage.setItem(
           "mezflow_restaurant_draft",
           JSON.stringify({
@@ -154,13 +155,24 @@ export default function SignUpPage() {
           })
         );
       }
-      await signUp.authenticateWithRedirect({
+      const { error: ssoError } = await signUp.sso({
         strategy: "oauth_google",
-        redirectUrl: "/sso-callback",
-        redirectUrlComplete: "/signup",
+        redirectCallbackUrl: "/sso-callback?from=signup",
+        redirectUrl: "/signup",
       });
+      if (ssoError) {
+        setError(
+          ssoError.longMessage ||
+            ssoError.message ||
+            "Failed to initiate Google registration."
+        );
+      }
     } catch (err: any) {
-      setError(err.errors?.[0]?.message || "Failed to initiate Google registration.");
+      setError(
+        err.errors?.[0]?.message ||
+          err.message ||
+          "Failed to initiate Google registration."
+      );
     }
   };
 

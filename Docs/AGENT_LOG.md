@@ -841,3 +841,20 @@ This document serves as the authoritative, persistent operational log of all int
   - Kept local-only developer scripts (`backend/scripts/init_local_db.py`, `setup_test_user.py`, `test_asgi_api.py`, `test_live_api.py`) and `plan/Prototype/` untracked and excluded from `main`.
   - Staged and committed SMTP email verification, Google SSO login, Option 1 & Option 3 restaurant registration, Pydantic 422 readable error normalization, and [MODULES_AND_LOGIN_AUDIT_REPORT.md](MODULES_AND_LOGIN_AUDIT_REPORT.md), then updated `main` and pushed to `origin/main` (`https://github.com/sheix-khizar/MezFlow.git`).
 - **Git Operations:** Merged `origin/main` (`be973da`), committed verified updates on `NewMezflow`, merged into `main`, and pushed `origin/main`.
+
+
+### 3.42. Session 42 — 2026-12-17: Clerk Core 3 (`@clerk/nextjs` v7) & Next.js 15.5 Upgrade for Google OAuth
+- **User Prompt:** "Why google button did not work?" ➔ "which is best?" ➔ "Ok now implement option 2 carefully."
+- **Root Cause:** Clerk instance enforced a minimum ClerkJS version (Core 3), rejecting Google OAuth requests from the older Core 2 `@clerk/nextjs@6.39.9` SDK (*"This app uses an outdated version of Clerk, so signing up isn't available right now"*).
+- **Actions & Deliverables:**
+  - Upgraded `frontend/package.json` & `frontend/package-lock.json` to `@clerk/nextjs@^7.15.1`, `next@^15.5.31`, and `eslint-config-next@^15.5.31`.
+  - Migrated [frontend/src/app/login/page.tsx](../../frontend/src/app/login/page.tsx) from Core 2 `signIn.authenticateWithRedirect()` / `isLoaded` to Clerk Core 3 `signIn.sso()` / `fetchStatus`.
+  - Migrated [frontend/src/app/signup/page.tsx](../../frontend/src/app/signup/page.tsx) from Core 2 `signUp.authenticateWithRedirect()` / `isLoaded` / `setActive` to Clerk Core 3 `signUp.sso()` / `fetchStatus`.
+  - Upgraded [frontend/src/app/sso-callback/page.tsx](../../frontend/src/app/sso-callback/page.tsx) from `<AuthenticateWithRedirectCallback />` to Core 3 `<HandleSSOCallback />` with `sessionStorage` + `?from=` destination routing (`/login` or `/signup`).
+  - Updated `frontend/tsconfig.json` and `frontend/next-env.d.ts` for Next.js 15.5 compatibility.
+- **Verification:**
+  - `npx tsc --noEmit`: 0 errors.
+  - `npm run build`: Next.js 15.5.31 production build passed across all 11 routes.
+  - Local dev servers restarted and verified (`Backend /health -> HTTP 200`, `/login`, `/signup`, `/sso-callback -> HTTP 200`).
+  - Note: Automated Chrome DevTools click test could not connect because Chrome remote debugging (`DevToolsActivePort`) was unavailable on the machine.
+- **Git Operations:** Committed Clerk Core 3 + Next.js 15.5 upgrade on `main` and pushed to `origin/main` (plus fast-forwarded `NewMezflow`).
