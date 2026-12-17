@@ -858,3 +858,17 @@ This document serves as the authoritative, persistent operational log of all int
   - Local dev servers restarted and verified (`Backend /health -> HTTP 200`, `/login`, `/signup`, `/sso-callback -> HTTP 200`).
   - Note: Automated Chrome DevTools click test could not connect because Chrome remote debugging (`DevToolsActivePort`) was unavailable on the machine.
 - **Git Operations:** Committed Clerk Core 3 + Next.js 15.5 upgrade on `main` and pushed to `origin/main` (plus fast-forwarded `NewMezflow`).
+
+
+### 3.43. Session 43 — 2026-12-17: Vercel Prerender Fix (`<ClerkProvider />` Missing Env Guard)
+- **User Prompt:** "?" *(Screenshot showing GitHub red X on commit `78eb4f4`)*
+- **Root Cause:**
+  - GitHub Actions (`MezFlow CI Pipeline` — `backend-test` and `frontend-check`) passed, while **Vercel deployment** failed (`dpl_9YCatU2TkQhgaD69tcJVR2KCs4uQ` on `78eb4f4`, as well as prior commits back to `5fc8f28`).
+  - Reproducing `npm run build` without `.env.local` revealed the exact crash: when `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` is unset in Vercel Environment Variables, [layout.tsx](../../frontend/src/app/layout.tsx) omits `<ClerkProvider>`, causing Next.js static prerendering on `/login` to fail with `Error: @clerk/react: useClerkSignal can only be used within the <ClerkProvider /> component`.
+- **Actions & Deliverables:**
+  - Created [GoogleOAuthSection.tsx](../../frontend/src/components/GoogleOAuthSection.tsx) exporting `isClerkConfigured`, `GoogleSignInSection`, and `GoogleSignUpSection`, encapsulating Clerk Core 3 hooks (`useSignIn`, `useSignUp`, `useUser`, `useAuth`) inside components mounted only when `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` is defined.
+  - Updated [login/page.tsx](../../frontend/src/app/login/page.tsx), [signup/page.tsx](../../frontend/src/app/signup/page.tsx), and [sso-callback/page.tsx](../../frontend/src/app/sso-callback/page.tsx) to use the guarded components and safe fallback when Clerk env vars are absent.
+- **Verification:**
+  - `npx tsc --noEmit`: 0 errors.
+  - `npm run build` **without `.env.local`**: passed cleanly with Next.js 15.5.31 (`✓ Generating static pages (11/11)`).
+- **Git Operations:** Committed Vercel prerender fix on `main`, fast-forwarded `NewMezflow`, and pushed to `origin/main`.
