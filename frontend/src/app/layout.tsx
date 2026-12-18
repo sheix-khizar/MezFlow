@@ -37,7 +37,10 @@ export default function RootLayout({
 }) {
   const content = (
     <html lang="en" className={inter.variable}>
-      <body className="font-sans antialiased bg-surface-dark text-slate-100 selection:bg-brand-500 selection:text-white">
+      <body
+        suppressHydrationWarning
+        className="font-sans antialiased bg-surface-dark text-slate-100 selection:bg-brand-500 selection:text-white"
+      >
         {children}
       </body>
     </html>

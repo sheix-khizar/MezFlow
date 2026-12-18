@@ -70,6 +70,7 @@ function ClerkGoogleSignInInner({
     syncedUserIdRef.current = user.id;
 
     let active = true;
+    let completed = false;
 
     async function handleGoogleSSOReturn() {
       if (!user) return;
@@ -87,6 +88,7 @@ function ClerkGoogleSignInInner({
         });
 
         if (!active) return;
+        completed = true;
         const data = res.data;
 
         if (typeof window !== "undefined") {
@@ -115,7 +117,7 @@ function ClerkGoogleSignInInner({
 
         setTimeout(() => {
           callbacksRef.current.onComplete(data.role);
-        }, 600);
+        }, 400);
       } catch (err: any) {
         syncedUserIdRef.current = null;
         if (active) {
@@ -135,6 +137,9 @@ function ClerkGoogleSignInInner({
 
     return () => {
       active = false;
+      if (!completed) {
+        syncedUserIdRef.current = null;
+      }
     };
   }, [isSignedIn, user, isUrdu, setAuth]);
 
@@ -245,6 +250,7 @@ function ClerkGoogleSignUpInner({
     syncedUserIdRef.current = user.id;
 
     let active = true;
+    let completed = false;
 
     async function handleSSOReturn() {
       if (!user) return;
@@ -269,6 +275,7 @@ function ClerkGoogleSignUpInner({
         });
 
         if (!active) return;
+        completed = true;
         const data = res.data;
         if (typeof window !== "undefined") {
           localStorage.setItem("mezflow_token", data.access_token);
@@ -306,6 +313,9 @@ function ClerkGoogleSignUpInner({
 
     return () => {
       active = false;
+      if (!completed) {
+        syncedUserIdRef.current = null;
+      }
     };
   }, [isSignedIn, user, setAuth]);
 
@@ -373,3 +383,4 @@ export function GoogleSignUpSection(props: GoogleSignUpSectionProps) {
   if (!isClerkConfigured) return null;
   return <ClerkGoogleSignUpInner {...props} />;
 }
+

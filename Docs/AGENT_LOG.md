@@ -872,3 +872,17 @@ This document serves as the authoritative, persistent operational log of all int
   - `npx tsc --noEmit`: 0 errors.
   - `npm run build` **without `.env.local`**: passed cleanly with Next.js 15.5.31 (`✓ Generating static pages (11/11)`).
 - **Git Operations:** Committed Vercel prerender fix on `main`, fast-forwarded `NewMezflow`, and pushed to `origin/main`.
+
+
+### 3.44. Session 44 — 2026-12-18: Fix Google SSO Post-Login Stuck Spinner (React Strict Mode) & Hydration Warning
+- **User Prompt:** "Why after using google sign in, they navigate to signup/signin page instead of dashboard?"
+- **Root Cause:**
+  1. In [GoogleOAuthSection.tsx](../../frontend/src/components/GoogleOAuthSection.tsx), React 18 Strict Mode (`reactStrictMode: true`) unmounted and remounted the `useEffect` sync hook: mount #1 set `syncedUserIdRef.current = user.id` and started `POST /auth/register-restaurant`, cleanup #1 set `active = false` (canceling redirect and `onLoadingChange(false)`), and mount #2 skipped early because `syncedUserIdRef.current` was already set — leaving `/login` ("Authenticating...") and `/signup` ("Creating Account & Sending Code...") spinning without redirecting to `/admin`.
+  2. Browser extension attribute injection (`cz-shortcut-listen="true"`) on `<body>` triggered a dev hydration mismatch warning in [layout.tsx](../../frontend/src/app/layout.tsx).
+- **Actions & Deliverables:**
+  - Updated `ClerkGoogleSignInInner` and `ClerkGoogleSignUpInner` in [GoogleOAuthSection.tsx](../../frontend/src/components/GoogleOAuthSection.tsx) to reset `syncedUserIdRef.current = null` in cleanup if the sync did not complete (`!completed`), ensuring Strict Mode remount completes backend sync and redirects to `/admin`.
+  - Added `suppressHydrationWarning` to `<body>` in [layout.tsx](../../frontend/src/app/layout.tsx).
+- **Verification:**
+  - `npx tsc --noEmit`: 0 errors.
+  - Verified `POST /api/v1/auth/register-restaurant` with `clerk_user_id` returns HTTP 201 and active manager JWT.
+- **Git Operations:** Committed fix on `main`, fast-forwarded `NewMezflow`, and pushed to `origin/main`.
