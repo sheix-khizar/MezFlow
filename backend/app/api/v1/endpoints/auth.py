@@ -1188,6 +1188,47 @@ async def register_restaurant(
     )
 
 
+@router.get(
+    "/onboarding",
+    tags=["Authentication", "Multi-Tenancy"],
+    summary="Fetch current restaurant workspace and manager profile settings",
+)
+async def get_onboarding(
+    current_user: User = Depends(require_roles([UserRole.MANAGER])),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Returns the current restaurant workspace configuration and manager profile preferences
+    so the manager console can populate Settings & Profile forms and detect placeholder Google setups.
+    """
+    rest_stmt = select(Restaurant).where(Restaurant.id == current_user.restaurant_id)
+    restaurant = (await db.execute(rest_stmt)).scalar_one_or_none()
+    if not restaurant:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found.")
+
+    name_lower = (restaurant.name or "").strip().lower()
+    needs_setup = (
+        name_lower in {"google workspace", "my restaurant", "restaurant"}
+        or name_lower.endswith("'s restaurant")
+    )
+
+    return {
+        "restaurant_id": str(restaurant.id),
+        "restaurant_name": restaurant.name,
+        "slug": restaurant.slug,
+        "address": restaurant.address or "",
+        "phone": restaurant.phone or "",
+        "currency": restaurant.currency or "PKR",
+        "email": current_user.email or "",
+        "display_name": current_user.profile.display_name if current_user.profile else "Manager",
+        "preferred_language": current_user.profile.preferred_language if current_user.profile else "en",
+        "push_notifications_enabled": (
+            current_user.profile.push_notifications_enabled if current_user.profile else True
+        ),
+        "needs_setup": needs_setup,
+    }
+
+
 @router.post(
     "/onboarding",
     tags=["Authentication", "Multi-Tenancy"],

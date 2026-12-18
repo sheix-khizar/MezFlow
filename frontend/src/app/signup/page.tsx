@@ -341,7 +341,9 @@ export default function SignUpPage() {
                 }}
                 onError={setError}
                 onLoadingChange={setLoading}
-                onComplete={() => router.push("/admin")}
+                onComplete={(needsSetup) =>
+                  router.push(needsSetup ? "/admin?setup=1" : "/admin")
+                }
               />
 
               <form onSubmit={handleSubmitRegistration} className="space-y-4 relative">

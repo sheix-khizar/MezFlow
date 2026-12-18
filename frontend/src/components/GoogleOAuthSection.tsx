@@ -225,7 +225,7 @@ interface GoogleSignUpSectionProps {
   };
   onError: (msg: string | null) => void;
   onLoadingChange: (loading: boolean) => void;
-  onComplete: () => void;
+  onComplete: (needsSetup?: boolean) => void;
 }
 
 function ClerkGoogleSignUpInner({
@@ -296,7 +296,10 @@ function ClerkGoogleSignUpInner({
           },
         });
 
-        callbacksRef.current.onComplete();
+        const needsSetup =
+          !savedDraft?.restaurant_name ||
+          savedDraft.restaurant_name.trim().toLowerCase() === "my restaurant";
+        callbacksRef.current.onComplete(needsSetup);
       } catch (e: any) {
         syncedUserIdRef.current = null;
         if (active) {

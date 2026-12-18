@@ -35,6 +35,13 @@ import {
   Loader2,
   Tag,
   Image as ImageIcon,
+  Settings,
+  Building2,
+  User as UserIcon,
+  Globe,
+  Bell,
+  MapPin,
+  Phone,
 } from "lucide-react";
 
 interface KDSSummary {
@@ -48,9 +55,9 @@ interface KDSSummary {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
-  const { user, logout } = useAuthStore();
+  const { user, token, setAuth, setLanguage, logout } = useAuthStore();
   const [activeTab, setActiveTab] = useState<
-    "overview" | "menu" | "tables" | "staff" | "reports"
+    "overview" | "menu" | "tables" | "staff" | "reports" | "settings"
   >("overview");
 
   // Live Data States
@@ -113,6 +120,20 @@ export default function AdminDashboardPage() {
   const [submittingStaff, setSubmittingStaff] = useState(false);
   const [seedingTeam, setSeedingTeam] = useState(false);
 
+  // Restaurant Workspace & Manager Profile Settings
+  const [restName, setRestName] = useState("");
+  const [restSlug, setRestSlug] = useState("");
+  const [restCurrency, setRestCurrency] = useState("PKR");
+  const [restPhone, setRestPhone] = useState("");
+  const [restAddress, setRestAddress] = useState("");
+  const [profileDisplayName, setProfileDisplayName] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
+  const [profileLanguage, setProfileLanguage] = useState<"en" | "ur">("en");
+  const [profilePushEnabled, setProfilePushEnabled] = useState(true);
+  const [savingWorkspace, setSavingWorkspace] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [isOnboardingModalOpen, setIsOnboardingModalOpen] = useState(false);
+
   const restaurantId =
     user?.restaurant_id || "52dc0556-c8c6-4131-be96-6643f9cc35b0";
   const currencySymbol = menu?.currency || "PKR";
@@ -155,6 +176,67 @@ export default function AdminDashboardPage() {
         setStaffMembers(staffRes.data);
       } catch (e) {
         console.warn("Could not load staff profiles:", e);
+      }
+
+      // 5. Restaurant Workspace & Manager Profile Settings
+      try {
+        const obRes = await apiClient.get<{
+          restaurant_id: string;
+          restaurant_name: string;
+          slug: string;
+          address: string;
+          phone: string;
+          currency: string;
+          email: string;
+          display_name: string;
+          preferred_language: "en" | "ur";
+          push_notifications_enabled: boolean;
+          needs_setup: boolean;
+        }>("/auth/onboarding");
+        const ob = obRes.data;
+        setRestName(ob.restaurant_name || "");
+        setRestSlug(ob.slug || "");
+        setRestCurrency(ob.currency || "PKR");
+        setRestPhone(ob.phone || "");
+        setRestAddress(ob.address || "");
+        setProfileDisplayName(ob.display_name || "");
+        setProfileEmail(ob.email || "");
+        setProfileLanguage(ob.preferred_language || "en");
+        setProfilePushEnabled(ob.push_notifications_enabled ?? true);
+
+        const activeToken =
+          token ||
+          (typeof window !== "undefined" ? localStorage.getItem("mezflow_token") : null);
+        if (activeToken) {
+          setAuth(activeToken, {
+            id: user?.id || ob.restaurant_id,
+            restaurant_id: ob.restaurant_id,
+            email: ob.email,
+            role: user?.role || "manager",
+            is_active: true,
+            is_verified: true,
+            profile: {
+              id: user?.id || ob.restaurant_id,
+              display_name: ob.display_name || "Manager",
+              preferred_language: ob.preferred_language || "en",
+              push_notifications_enabled: ob.push_notifications_enabled ?? true,
+            },
+          });
+        }
+
+        if (typeof window !== "undefined") {
+          const params = new URLSearchParams(window.location.search);
+          const setupFlag = params.get("setup") === "1";
+          const dismissed = sessionStorage.getItem("mezflow_setup_dismissed") === "1";
+          if ((setupFlag || ob.needs_setup) && !dismissed) {
+            setIsOnboardingModalOpen(true);
+            if (setupFlag) {
+              window.history.replaceState({}, document.title, window.location.pathname);
+            }
+          }
+        }
+      } catch (e) {
+        console.warn("Could not load onboarding/profile settings:", e);
       }
     } finally {
       setLoading(false);
@@ -388,6 +470,103 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // Save Restaurant Workspace Settings (/auth/onboarding)
+  const handleSaveWorkspaceSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!restName.trim() || restName.trim().length < 2) {
+      alert("Please enter a valid Restaurant Name (at least 2 characters).");
+      return;
+    }
+    setSavingWorkspace(true);
+    try {
+      const res = await apiClient.post("/auth/onboarding", {
+        restaurant_name: restName.trim(),
+        currency: restCurrency.toUpperCase(),
+        phone: restPhone.trim(),
+        address: restAddress.trim(),
+        display_name: profileDisplayName.trim() || undefined,
+      });
+
+      setMenu((prev) =>
+        prev
+          ? {
+              ...prev,
+              restaurant_name: res.data.restaurant_name || restName.trim(),
+              currency: res.data.currency || restCurrency.toUpperCase(),
+            }
+          : prev
+      );
+
+      if (user && profileDisplayName.trim()) {
+        const activeToken =
+          token ||
+          (typeof window !== "undefined" ? localStorage.getItem("mezflow_token") : "") ||
+          "";
+        setAuth(activeToken, {
+          ...user,
+          profile: {
+            id: user.profile?.id || user.id,
+            display_name: profileDisplayName.trim(),
+            preferred_language: profileLanguage,
+            push_notifications_enabled: profilePushEnabled,
+          },
+        });
+      }
+
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("mezflow_setup_dismissed", "1");
+      }
+      setIsOnboardingModalOpen(false);
+      setToastMessage("Restaurant workspace details saved successfully!");
+      setTimeout(() => setToastMessage(null), 3500);
+    } catch (err: any) {
+      alert(err.message || "Failed to save restaurant settings.");
+    } finally {
+      setSavingWorkspace(false);
+    }
+  };
+
+  // Save Manager Profile Preferences (/auth/profile)
+  const handleSaveProfileSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profileDisplayName.trim() || profileDisplayName.trim().length < 2) {
+      alert("Please enter a Display Name (at least 2 characters).");
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const res = await apiClient.patch("/auth/profile", {
+        display_name: profileDisplayName.trim(),
+        preferred_language: profileLanguage,
+        push_notifications_enabled: profilePushEnabled,
+      });
+
+      setLanguage(profileLanguage);
+      if (user) {
+        const activeToken =
+          token ||
+          (typeof window !== "undefined" ? localStorage.getItem("mezflow_token") : "") ||
+          "";
+        setAuth(activeToken, {
+          ...user,
+          profile: {
+            id: res.data.id || user.id,
+            display_name: res.data.display_name,
+            preferred_language: res.data.preferred_language,
+            push_notifications_enabled: res.data.push_notifications_enabled,
+          },
+        });
+      }
+
+      setToastMessage("Profile & preferences updated successfully!");
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (err: any) {
+      alert(err.message || "Failed to update profile.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
   // Sign out handler
   const handleSignOut = () => {
     logout();
@@ -522,12 +701,30 @@ export default function AdminDashboardPage() {
               <DollarSign className="w-4 h-4" />
               <span>Shift Performance</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("settings")}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all ${
+                activeTab === "settings"
+                  ? "bg-brand-500 text-white shadow-lg shadow-brand-500/25 font-bold"
+                  : "text-slate-400 hover:text-white hover:bg-surface-card"
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+              <span>Restaurant & Profile</span>
+            </button>
           </nav>
         </div>
 
         {/* Manager User Info & Sign Out */}
         <div className="pt-6 border-t border-surface-border">
-          <div className="flex items-center justify-between mb-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab("settings")}
+            className="w-full flex items-center justify-between mb-4 p-2 -mx-2 rounded-xl hover:bg-surface-card transition-colors text-left"
+            title="Edit Profile & Restaurant Settings"
+          >
             <div className="flex items-center gap-2.5 overflow-hidden">
               <div className="w-8 h-8 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center font-bold text-xs shrink-0">
                 {user?.profile?.display_name?.charAt(0) || "M"}
@@ -537,11 +734,12 @@ export default function AdminDashboardPage() {
                   {user?.profile?.display_name || "Manager"}
                 </div>
                 <div className="text-[10px] text-brand-400 font-medium capitalize">
-                  {user?.role || "Manager"}
+                  {user?.role || "Manager"} • Edit Profile
                 </div>
               </div>
             </div>
-          </div>
+            <Settings className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+          </button>
 
           <div className="flex items-center gap-2">
             <button
@@ -578,6 +776,20 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("settings")}
+              className={`p-2 rounded-xl glass-panel transition-all flex items-center gap-1.5 text-xs font-semibold ${
+                activeTab === "settings"
+                  ? "text-brand-400 border-brand-500/40"
+                  : "text-slate-300 hover:text-white"
+              }`}
+              title="Restaurant Setup & Profile Settings"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Settings</span>
+            </button>
+
             <button
               type="button"
               onClick={() => loadDashboardData(true)}
@@ -1429,6 +1641,240 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           )}
+
+          {/* TAB 5: RESTAURANT SETUP & PROFILE SETTINGS */}
+          {activeTab === "settings" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Settings className="w-5 h-5 text-brand-400" />
+                  <span>Restaurant Setup & Profile Settings</span>
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Configure your restaurant workspace identity, operating currency, and manager profile preferences
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Card 1: Restaurant Workspace Setup */}
+                <form
+                  onSubmit={handleSaveWorkspaceSettings}
+                  className="glass-panel p-6 rounded-3xl border border-surface-border space-y-4"
+                >
+                  <div className="flex items-center gap-3 pb-3 border-b border-surface-border">
+                    <div className="w-9 h-9 rounded-xl bg-brand-500/20 text-brand-400 flex items-center justify-center">
+                      <Building2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-white">
+                        Restaurant Workspace
+                      </h3>
+                      <p className="text-[11px] text-slate-400">
+                        Shown on your digital QR menu and command center
+                      </p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                      Restaurant Name *
+                    </label>
+                    <div className="relative">
+                      <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g., Royal Spice Grill"
+                        value={restName}
+                        onChange={(e) => setRestName(e.target.value)}
+                        className="w-full bg-surface-dark border border-surface-border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        Operating Currency *
+                      </label>
+                      <div className="relative">
+                        <DollarSign className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <select
+                          value={restCurrency}
+                          onChange={(e) => setRestCurrency(e.target.value)}
+                          className="w-full bg-surface-dark border border-surface-border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-500"
+                        >
+                          <option value="PKR">PKR (Rs.)</option>
+                          <option value="USD">USD ($)</option>
+                          <option value="EUR">EUR (€)</option>
+                          <option value="GBP">GBP (£)</option>
+                          <option value="AED">AED (د.إ)</option>
+                          <option value="SAR">SAR (﷼)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        Contact Phone
+                      </label>
+                      <div className="relative">
+                        <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="tel"
+                          placeholder="+92 300 1234567"
+                          value={restPhone}
+                          onChange={(e) => setRestPhone(e.target.value)}
+                          className="w-full bg-surface-dark border border-surface-border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                      City / Restaurant Address
+                    </label>
+                    <div className="relative">
+                      <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        placeholder="e.g., F-7 Markaz, Islamabad"
+                        value={restAddress}
+                        onChange={(e) => setRestAddress(e.target.value)}
+                        className="w-full bg-surface-dark border border-surface-border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                      />
+                    </div>
+                  </div>
+
+                  {restSlug && (
+                    <div className="p-3 rounded-xl bg-surface-dark border border-surface-border text-[11px] text-slate-400 flex items-center justify-between">
+                      <span>Workspace Identifier:</span>
+                      <span className="font-mono text-brand-300 font-semibold">{restSlug}</span>
+                    </div>
+                  )}
+
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingWorkspace}
+                      className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-brand-500/25"
+                    >
+                      {savingWorkspace ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      <span>Save Restaurant Details</span>
+                    </button>
+                  </div>
+                </form>
+
+                {/* Card 2: Manager Profile & Preferences */}
+                <form
+                  onSubmit={handleSaveProfileSettings}
+                  className="glass-panel p-6 rounded-3xl border border-surface-border space-y-4"
+                >
+                  <div className="flex items-center gap-3 pb-3 border-b border-surface-border">
+                    <div className="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
+                      <UserIcon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-white">
+                        My Profile & Preferences
+                      </h3>
+                      <p className="text-[11px] text-slate-400">
+                        Manage your display name, language, and alerts
+                      </p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                      Display Name *
+                    </label>
+                    <div className="relative">
+                      <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        required
+                        placeholder="Manager Name"
+                        value={profileDisplayName}
+                        onChange={(e) => setProfileDisplayName(e.target.value)}
+                        className="w-full bg-surface-dark border border-surface-border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                      Account Email
+                    </label>
+                    <input
+                      type="email"
+                      disabled
+                      value={profileEmail}
+                      className="w-full bg-surface-dark/60 border border-surface-border rounded-xl px-3.5 py-2.5 text-xs text-slate-400 cursor-not-allowed"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                      Preferred Language
+                    </label>
+                    <div className="relative">
+                      <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <select
+                        value={profileLanguage}
+                        onChange={(e) =>
+                          setProfileLanguage(e.target.value === "ur" ? "ur" : "en")
+                        }
+                        className="w-full bg-surface-dark border border-surface-border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-500"
+                      >
+                        <option value="en">English (LTR)</option>
+                        <option value="ur">اردو — Urdu (RTL)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <label className="flex items-center justify-between p-3 rounded-xl bg-surface-dark border border-surface-border cursor-pointer">
+                    <div className="flex items-center gap-2.5">
+                      <Bell className="w-4 h-4 text-brand-400" />
+                      <div>
+                        <div className="text-xs font-semibold text-white">
+                          Order & Kitchen Alerts
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          Receive real-time shift notifications
+                        </div>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={profilePushEnabled}
+                      onChange={(e) => setProfilePushEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-brand-500 rounded"
+                    />
+                  </label>
+
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingProfile}
+                      className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-brand-500/25"
+                    >
+                      {savingProfile ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      <span>Save Profile</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       </main>
 
@@ -1806,6 +2252,147 @@ export default function AdminDashboardPage() {
                     <Check className="w-3.5 h-3.5" />
                   )}
                   <span>Create Staff Profile</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: COMPLETE RESTAURANT SETUP (Google SSO Onboarding) */}
+      {isOnboardingModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-surface-card border border-surface-border rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl relative">
+            <div className="flex items-center justify-between mb-5 pb-3 border-b border-surface-border">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-brand-500/20 text-brand-400 flex items-center justify-center">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">
+                    Set Up Your Restaurant
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Customize your workspace name, currency & profile
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== "undefined") {
+                    sessionStorage.setItem("mezflow_setup_dismissed", "1");
+                  }
+                  setIsOnboardingModalOpen(false);
+                }}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-surface-dark transition-colors"
+                title="Skip for now"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveWorkspaceSettings} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Restaurant Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g., Royal Spice Grill"
+                  value={restName}
+                  onChange={(e) => setRestName(e.target.value)}
+                  className="w-full bg-surface-dark border border-surface-border rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Owner / Manager Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Your Name"
+                    value={profileDisplayName}
+                    onChange={(e) => setProfileDisplayName(e.target.value)}
+                    className="w-full bg-surface-dark border border-surface-border rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Currency *
+                  </label>
+                  <select
+                    value={restCurrency}
+                    onChange={(e) => setRestCurrency(e.target.value)}
+                    className="w-full bg-surface-dark border border-surface-border rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-brand-500"
+                  >
+                    <option value="PKR">PKR (Rs.)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="EUR">EUR (€)</option>
+                    <option value="GBP">GBP (£)</option>
+                    <option value="AED">AED (د.إ)</option>
+                    <option value="SAR">SAR (﷼)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Phone (Optional)
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="+92 300 1234567"
+                    value={restPhone}
+                    onChange={(e) => setRestPhone(e.target.value)}
+                    className="w-full bg-surface-dark border border-surface-border rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    City / Address (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Islamabad / Lahore"
+                    value={restAddress}
+                    onChange={(e) => setRestAddress(e.target.value)}
+                    className="w-full bg-surface-dark border border-surface-border rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-surface-border flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") {
+                      sessionStorage.setItem("mezflow_setup_dismissed", "1");
+                    }
+                    setIsOnboardingModalOpen(false);
+                  }}
+                  className="px-4 py-2 rounded-xl glass-panel text-slate-400 hover:text-white text-xs font-semibold"
+                >
+                  Skip for now
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingWorkspace}
+                  className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-brand-500/25"
+                >
+                  {savingWorkspace ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>Save & Launch</span>
                 </button>
               </div>
             </form>

@@ -886,3 +886,19 @@ This document serves as the authoritative, persistent operational log of all int
   - `npx tsc --noEmit`: 0 errors.
   - Verified `POST /api/v1/auth/register-restaurant` with `clerk_user_id` returns HTTP 201 and active manager JWT.
 - **Git Operations:** Committed fix on `main`, fast-forwarded `NewMezflow`, and pushed to `origin/main`.
+
+
+### 3.45. Session 45 — 2026-12-18: Google Sign-Up Restaurant Onboarding & Manager Profile Settings
+- **User Prompt:** "When I signup from google there is no option of setup of restaurant like its name etc. and also no option of setting of profile."
+- **Actions & Deliverables:**
+  - Added `GET /api/v1/auth/onboarding` in [backend/app/api/v1/endpoints/auth.py](../../backend/app/api/v1/endpoints/auth.py) returning current restaurant workspace details (`restaurant_name`, `slug`, `address`, `phone`, `currency`), manager profile settings (`display_name`, `email`, `preferred_language`, `push_notifications_enabled`), and `needs_setup` flag for placeholder Google-created workspaces.
+  - Updated [GoogleOAuthSection.tsx](../../frontend/src/components/GoogleOAuthSection.tsx) and [signup/page.tsx](../../frontend/src/app/signup/page.tsx) to pass `needsSetup` (`/admin?setup=1`) when a new user signs up with Google without filling in a custom restaurant name.
+  - Upgraded [admin/page.tsx](../../frontend/src/app/(admin)/admin/page.tsx):
+    - Added **"Restaurant & Profile"** (`settings`) tab in the sidebar + top-bar Settings button + clickable Manager Profile card at the bottom of the sidebar.
+    - Built **Restaurant Workspace** form (Restaurant Name, Currency, Phone, City/Address, Workspace Slug) saving via `POST /api/v1/auth/onboarding`.
+    - Built **My Profile & Preferences** form (Display Name, Email, English/Urdu RTL language selector, Order & Kitchen Alerts toggle) saving via `PATCH /api/v1/auth/profile` and updating `useAuthStore` live.
+    - Added automatic **"Set Up Your Restaurant"** onboarding modal when `?setup=1` or `needs_setup` is true so Google-registered owners immediately configure their restaurant name, currency, and profile.
+- **Verification:**
+  - `npx tsc --noEmit`: 0 errors.
+  - Backend auth pytest suite (`tests/test_auth.py`): 15/15 passing.
+- **Git Operations:** Committed onboarding & profile settings on `main`, fast-forwarded `NewMezflow`, and pushed to `origin/main`.
