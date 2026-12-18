@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
+import { AppDialogProvider } from "@/components/AppDialogProvider";
 import "../styles/globals.css";
 
 const inter = Inter({
@@ -41,7 +42,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="font-sans antialiased bg-surface-dark text-slate-100 selection:bg-brand-500 selection:text-white"
       >
-        {children}
+        <AppDialogProvider>{children}</AppDialogProvider>
       </body>
     </html>
   );

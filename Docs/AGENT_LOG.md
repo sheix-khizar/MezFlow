@@ -916,3 +916,19 @@ This document serves as the authoritative, persistent operational log of all int
   - `npx tsc --noEmit`: 0 errors.
   - `pytest tests/test_tables.py -v`: 3/3 passing.
 - **Git Operations:** Committed sidebar & table deletion on `main`, fast-forwarded `NewMezflow`, and pushed to `origin/main`.
+
+
+### 3.47. Session 47 — 2026-12-18: Global Styled Popup & Confirmation Modal System (`AppDialogProvider`)
+- **User Prompt:** "I want to shop proper popup in complete app instead of just alert, and nt update github as well carefully."
+- **Actions & Deliverables:**
+  - Created [AppDialogProvider.tsx](../../frontend/src/components/AppDialogProvider.tsx) providing `useDialog()` (`showAlert`, `showConfirm`) with MezFlow's dark glassmorphic modal styling, `danger` / `warning` / `success` / `info` / `error` variants, Escape/backdrop dismissal, and bilingual button support.
+  - Wrapped the application root in `<AppDialogProvider>` inside [layout.tsx](../../frontend/src/app/layout.tsx).
+  - Replaced all 23 native browser `alert(...)` and `confirm(...)` / `window.confirm(...)` calls across:
+    - [frontend/src/app/(admin)/admin/page.tsx](../../frontend/src/app/(admin)/admin/page.tsx) (14 calls)
+    - [frontend/src/app/(admin)/admin/tables/page.tsx](../../frontend/src/app/(admin)/admin/tables/page.tsx) (8 calls)
+    - [frontend/src/components/customer/SharedCartDrawer.tsx](../../frontend/src/components/customer/SharedCartDrawer.tsx) (1 call)
+- **Verification:**
+  - Confirmed zero remaining native `alert`/`confirm`/`prompt` calls outside `AppDialogProvider` fallback.
+  - `npx tsc --noEmit`: 0 errors.
+  - Env-less `npm run build` (Vercel simulation): passed across all 11 routes.
+- **Git Operations:** Committed global popup modal system on `main`, fast-forwarded `NewMezflow`, and pushed to `origin/main` (`https://mezflow.vercel.app/`).

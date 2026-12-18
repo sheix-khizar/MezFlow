@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import apiClient from "@/lib/api";
+import { useDialog } from "@/components/AppDialogProvider";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { TableItem, TableQRGraphic } from "@/types/menu";
 import {
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 
 export default function AdminTablesPage() {
+  const { showAlert, showConfirm } = useDialog();
   const [tables, setTables] = useState<TableItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +74,11 @@ export default function AdminTablesPage() {
       setNewCapacity("4");
       await fetchTables();
     } catch (err: any) {
-      alert(err.message || "Failed to create table");
+      await showAlert({
+        title: "Could Not Create Table",
+        message: err.message || "Failed to create table",
+        variant: "error",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -85,7 +91,11 @@ export default function AdminTablesPage() {
       const res = await apiClient.get<TableQRGraphic>(`/tables/${tableId}/qr`);
       setSelectedQR(res.data);
     } catch (err: any) {
-      alert(err.message || "Failed to load table QR graphic");
+      await showAlert({
+        title: "QR Load Failed",
+        message: err.message || "Failed to load table QR graphic",
+        variant: "error",
+      });
     } finally {
       setQrLoading(false);
     }
@@ -93,13 +103,14 @@ export default function AdminTablesPage() {
 
   // Regenerate Token
   const handleRegenerateQR = async (tableId: string, tableNumber: number) => {
-    if (
-      !confirm(
-        `Are you sure you want to regenerate the QR code for Table ${tableNumber}? Any existing printed physical stands for this table will stop working immediately.`
-      )
-    ) {
-      return;
-    }
+    const confirmed = await showConfirm({
+      title: `Regenerate QR for Table #${tableNumber}?`,
+      message:
+        "Any existing printed physical stands for this table will stop working immediately.",
+      confirmText: "Regenerate QR",
+      variant: "warning",
+    });
+    if (!confirmed) return;
 
     try {
       await apiClient.post(`/tables/${tableId}/regenerate-qr`);
@@ -107,9 +118,17 @@ export default function AdminTablesPage() {
       if (selectedQR && selectedQR.table_id === tableId) {
         await handleViewQR(tableId);
       }
-      alert(`QR code for Table ${tableNumber} regenerated successfully.`);
+      await showAlert({
+        title: "QR Code Regenerated",
+        message: `QR code for Table #${tableNumber} regenerated successfully.`,
+        variant: "success",
+      });
     } catch (err: any) {
-      alert(err.message || "Failed to regenerate QR code");
+      await showAlert({
+        title: "Regeneration Failed",
+        message: err.message || "Failed to regenerate QR code",
+        variant: "error",
+      });
     }
   };
 
@@ -120,18 +139,22 @@ export default function AdminTablesPage() {
     status: string
   ) => {
     if (status === "occupied") {
-      alert(
-        `Table #${tableNumber} is currently occupied and cannot be deleted. Close the active dining session first.`
-      );
+      await showAlert({
+        title: `Table #${tableNumber} Is Occupied`,
+        message:
+          "This table has an active dining party and cannot be deleted. Close the active dining session first.",
+        variant: "warning",
+      });
       return;
     }
-    if (
-      !confirm(
-        `Are you sure you want to delete Table #${tableNumber}? Its QR code will stop working permanently.`
-      )
-    ) {
-      return;
-    }
+    const confirmed = await showConfirm({
+      title: `Delete Table #${tableNumber}?`,
+      message:
+        "Are you sure you want to delete this table? Its QR code will stop working permanently.",
+      confirmText: "Delete Table",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     try {
       setDeletingId(tableId);
       await apiClient.delete(`/tables/${tableId}`);
@@ -140,7 +163,11 @@ export default function AdminTablesPage() {
       }
       await fetchTables();
     } catch (err: any) {
-      alert(err.message || `Failed to delete Table #${tableNumber}`);
+      await showAlert({
+        title: "Delete Failed",
+        message: err.message || `Failed to delete Table #${tableNumber}`,
+        variant: "error",
+      });
     } finally {
       setDeletingId(null);
     }

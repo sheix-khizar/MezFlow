@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import apiClient from "@/lib/api";
 import { useAuthStore } from "@/lib/authStore";
+import { useDialog } from "@/components/AppDialogProvider";
 import { AdminSidebar, AdminTabKey } from "@/components/admin/AdminSidebar";
 import { TableItem, PublicMenuResponse, MenuItem, MenuCategory } from "@/types/menu";
 import { getDishImage } from "@/lib/dishImages";
@@ -56,6 +57,7 @@ interface KDSSummary {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const { showAlert, showConfirm } = useDialog();
   const { user, token, setAuth, setLanguage, logout } = useAuthStore();
   const [activeTab, setActiveTab] = useState<AdminTabKey>("overview");
 
@@ -265,7 +267,11 @@ export default function AdminDashboardPage() {
   const handleSaveStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!staffEmail.trim() || !staffPassword.trim() || !staffName.trim()) {
-      alert("Please enter Name, Email, and Password.");
+      await showAlert({
+        title: "Missing Details",
+        message: "Please enter Name, Email, and Password.",
+        variant: "warning",
+      });
       return;
     }
     setSubmittingStaff(true);
@@ -288,7 +294,11 @@ export default function AdminDashboardPage() {
       setToastMessage("New real staff profile created successfully!");
       setTimeout(() => setToastMessage(null), 3000);
     } catch (err: any) {
-      alert(err.message || "Failed to create staff member.");
+      await showAlert({
+        title: "Could Not Create Staff",
+        message: err.message || "Failed to create staff member.",
+        variant: "error",
+      });
     } finally {
       setSubmittingStaff(false);
     }
@@ -303,7 +313,11 @@ export default function AdminDashboardPage() {
       setToastMessage("Provisioned real team profiles for your restaurant!");
       setTimeout(() => setToastMessage(null), 3000);
     } catch (err: any) {
-      alert(err.message || "Failed to provision team profiles.");
+      await showAlert({
+        title: "Team Provisioning Failed",
+        message: err.message || "Failed to provision team profiles.",
+        variant: "error",
+      });
     } finally {
       setSeedingTeam(false);
     }
@@ -337,7 +351,11 @@ export default function AdminDashboardPage() {
       );
       setTimeout(() => setToastMessage(null), 3000);
     } catch (err: any) {
-      alert(err.message || "Failed to update item availability");
+      await showAlert({
+        title: "Update Failed",
+        message: err.message || "Failed to update item availability",
+        variant: "error",
+      });
     } finally {
       setTogglingItemId(null);
     }
@@ -383,7 +401,11 @@ export default function AdminDashboardPage() {
   const handleSaveDish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!dishName.trim() || !dishPrice || !dishCategoryId) {
-      alert("Please fill in dish name, category, and price.");
+      await showAlert({
+        title: "Missing Dish Info",
+        message: "Please fill in dish name, category, and price.",
+        variant: "warning",
+      });
       return;
     }
 
@@ -421,7 +443,11 @@ export default function AdminDashboardPage() {
       setTimeout(() => setToastMessage(null), 3000);
       await loadDashboardData();
     } catch (err: any) {
-      alert(err.message || "Failed to save dish.");
+      await showAlert({
+        title: "Save Dish Failed",
+        message: err.message || "Failed to save dish.",
+        variant: "error",
+      });
     } finally {
       setSubmittingDish(false);
     }
@@ -429,9 +455,13 @@ export default function AdminDashboardPage() {
 
   // Delete Dish
   const handleDeleteDish = async (item: MenuItem) => {
-    if (!confirm(`Are you sure you want to delete "${item.name}" from your menu?`)) {
-      return;
-    }
+    const confirmed = await showConfirm({
+      title: `Delete "${item.name}"?`,
+      message: "Are you sure you want to remove this dish from your menu?",
+      confirmText: "Delete Dish",
+      variant: "danger",
+    });
+    if (!confirmed) return;
 
     try {
       await apiClient.delete(`/menu/items/${item.id}`);
@@ -439,7 +469,11 @@ export default function AdminDashboardPage() {
       setTimeout(() => setToastMessage(null), 3000);
       await loadDashboardData();
     } catch (err: any) {
-      alert(err.message || "Failed to delete dish.");
+      await showAlert({
+        title: "Delete Failed",
+        message: err.message || "Failed to delete dish.",
+        variant: "error",
+      });
     }
   };
 
@@ -462,7 +496,11 @@ export default function AdminDashboardPage() {
       setTimeout(() => setToastMessage(null), 3000);
       await loadDashboardData();
     } catch (err: any) {
-      alert(err.message || "Failed to add category.");
+      await showAlert({
+        title: "Category Error",
+        message: err.message || "Failed to add category.",
+        variant: "error",
+      });
     } finally {
       setSubmittingCategory(false);
     }
@@ -477,7 +515,11 @@ export default function AdminDashboardPage() {
       setTimeout(() => setToastMessage(null), 3500);
       await loadDashboardData();
     } catch (err: any) {
-      alert(err.message || "Failed to seed dishes.");
+      await showAlert({
+        title: "Seed Dishes Failed",
+        message: err.message || "Failed to seed dishes.",
+        variant: "error",
+      });
     } finally {
       setSeedingSample(false);
     }
@@ -487,7 +529,11 @@ export default function AdminDashboardPage() {
   const handleSaveWorkspaceSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!restName.trim() || restName.trim().length < 2) {
-      alert("Please enter a valid Restaurant Name (at least 2 characters).");
+      await showAlert({
+        title: "Invalid Restaurant Name",
+        message: "Please enter a valid Restaurant Name (at least 2 characters).",
+        variant: "warning",
+      });
       return;
     }
     setSavingWorkspace(true);
@@ -533,7 +579,11 @@ export default function AdminDashboardPage() {
       setToastMessage("Restaurant workspace details saved successfully!");
       setTimeout(() => setToastMessage(null), 3500);
     } catch (err: any) {
-      alert(err.message || "Failed to save restaurant settings.");
+      await showAlert({
+        title: "Save Settings Failed",
+        message: err.message || "Failed to save restaurant settings.",
+        variant: "error",
+      });
     } finally {
       setSavingWorkspace(false);
     }
@@ -543,7 +593,11 @@ export default function AdminDashboardPage() {
   const handleSaveProfileSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profileDisplayName.trim() || profileDisplayName.trim().length < 2) {
-      alert("Please enter a Display Name (at least 2 characters).");
+      await showAlert({
+        title: "Invalid Display Name",
+        message: "Please enter a Display Name (at least 2 characters).",
+        variant: "warning",
+      });
       return;
     }
     setSavingProfile(true);
@@ -574,7 +628,11 @@ export default function AdminDashboardPage() {
       setToastMessage("Profile & preferences updated successfully!");
       setTimeout(() => setToastMessage(null), 3000);
     } catch (err: any) {
-      alert(err.message || "Failed to update profile.");
+      await showAlert({
+        title: "Profile Update Failed",
+        message: err.message || "Failed to update profile.",
+        variant: "error",
+      });
     } finally {
       setSavingProfile(false);
     }

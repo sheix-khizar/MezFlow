@@ -16,6 +16,7 @@ import {
 import { CartResponse, CartItem, Diner } from "@/types/menu";
 import { DinerBadge } from "./DinerBadge";
 import { getDishImage } from "@/lib/dishImages";
+import { useDialog } from "@/components/AppDialogProvider";
 
 interface SharedCartDrawerProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ export function SharedCartDrawer({
   onClearCart,
   onSubmitOrder,
 }: SharedCartDrawerProps) {
+  const { showConfirm } = useDialog();
   const [viewMode, setViewMode] = useState<"diner" | "unified">("diner");
   const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
   const [isClearing, setIsClearing] = useState(false);
@@ -102,13 +104,16 @@ export function SharedCartDrawer({
   };
 
   const handleConfirmClear = async () => {
-    if (
-      window.confirm(
-        isUrdu
-          ? "کیا آپ واقعی تمام اشیاء کارٹ سے ہٹانا چاہتے ہیں؟"
-          : "Are you sure you want to clear the entire table cart?"
-      )
-    ) {
+    const confirmed = await showConfirm({
+      title: isUrdu ? "کارٹ خالی کریں؟" : "Clear Table Cart?",
+      message: isUrdu
+        ? "کیا آپ واقعی تمام اشیاء کارٹ سے ہٹانا چاہتے ہیں؟"
+        : "Are you sure you want to clear the entire table cart?",
+      confirmText: isUrdu ? "کارٹ صاف کریں" : "Clear Cart",
+      cancelText: isUrdu ? "منسوخ کریں" : "Cancel",
+      variant: "danger",
+    });
+    if (confirmed) {
       try {
         setIsClearing(true);
         await onClearCart();
