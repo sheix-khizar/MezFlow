@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import apiClient from "@/lib/api";
+import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { TableItem, TableQRGraphic } from "@/types/menu";
 import {
   ArrowLeft,
@@ -13,10 +14,9 @@ import {
   Download,
   X,
   Users,
-  CheckCircle2,
-  Clock,
   AlertCircle,
-  Sparkles,
+  Trash2,
+  Loader2,
 } from "lucide-react";
 
 export default function AdminTablesPage() {
@@ -34,6 +34,7 @@ export default function AdminTablesPage() {
   // QR Modal
   const [selectedQR, setSelectedQR] = useState<TableQRGraphic | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Load tables
   const fetchTables = async () => {
@@ -112,6 +113,39 @@ export default function AdminTablesPage() {
     }
   };
 
+  // Delete Table
+  const handleDeleteTable = async (
+    tableId: string,
+    tableNumber: number,
+    status: string
+  ) => {
+    if (status === "occupied") {
+      alert(
+        `Table #${tableNumber} is currently occupied and cannot be deleted. Close the active dining session first.`
+      );
+      return;
+    }
+    if (
+      !confirm(
+        `Are you sure you want to delete Table #${tableNumber}? Its QR code will stop working permanently.`
+      )
+    ) {
+      return;
+    }
+    try {
+      setDeletingId(tableId);
+      await apiClient.delete(`/tables/${tableId}`);
+      if (selectedQR?.table_id === tableId) {
+        setSelectedQR(null);
+      }
+      await fetchTables();
+    } catch (err: any) {
+      alert(err.message || `Failed to delete Table #${tableNumber}`);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handleDownloadSVG = () => {
     if (!selectedQR) return;
     const blob = new Blob([selectedQR.svg_data], { type: "image/svg+xml" });
@@ -130,39 +164,42 @@ export default function AdminTablesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-surface-dark text-slate-100 flex flex-col">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 glass-panel border-b border-surface-border px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/admin"
-            className="p-2 rounded-xl glass-panel text-slate-400 hover:text-white transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-          <div>
-            <h1 className="text-lg font-extrabold text-white flex items-center gap-2">
-              <QrCode className="w-5 h-5 text-purple-400" />
-              <span>Tables & Physical QR Codes</span>
-            </h1>
-            <p className="text-xs text-slate-400">
-              Table Management • QR Stand Generation, Floor Setup & Real-Time Status
-            </p>
+    <div className="min-h-screen bg-surface-dark text-slate-100 flex">
+      <AdminSidebar activeTab="tables" />
+
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+        {/* Top Navbar */}
+        <header className="sticky top-0 z-30 glass-panel border-b border-surface-border px-6 py-4 flex items-center justify-between print:hidden">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/admin"
+              className="md:hidden p-2 rounded-xl glass-panel text-slate-400 hover:text-white transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div>
+              <h1 className="text-lg font-extrabold text-white flex items-center gap-2">
+                <QrCode className="w-5 h-5 text-purple-400" />
+                <span>Tables & Physical QR Codes</span>
+              </h1>
+              <p className="text-xs text-slate-400">
+                Table Management • QR Stand Generation, Floor Setup & Real-Time Status
+              </p>
+            </div>
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => setIsAddOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 active:scale-95 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shadow-purple-500/20"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add New Table</span>
-        </button>
-      </header>
+          <button
+            type="button"
+            onClick={() => setIsAddOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 active:scale-95 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shadow-purple-500/20"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add New Table</span>
+          </button>
+        </header>
 
-      {/* Main Grid */}
-      <main className="flex-1 p-6 md:p-10 max-w-7xl mx-auto w-full">
+        {/* Main Grid */}
+        <main className="flex-1 p-6 md:p-10 max-w-7xl mx-auto w-full">
         {loading && (
           <div className="p-12 text-center text-xs text-slate-400">
             Loading restaurant tables...
@@ -243,9 +280,28 @@ export default function AdminTablesPage() {
                       type="button"
                       title="Regenerate QR Code"
                       onClick={() => handleRegenerateQR(tbl.id, tbl.table_number)}
-                      className="p-2 rounded-xl glass-panel text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition-colors"
+                      className="p-2 rounded-xl glass-panel text-slate-400 hover:text-brand-400 hover:border-brand-500/40 transition-colors"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title={
+                        isOccupied
+                          ? "Occupied table cannot be deleted"
+                          : `Delete Table #${tbl.table_number}`
+                      }
+                      disabled={deletingId === tbl.id}
+                      onClick={() =>
+                        handleDeleteTable(tbl.id, tbl.table_number, tbl.status)
+                      }
+                      className="p-2 rounded-xl glass-panel text-slate-400 hover:text-rose-400 hover:border-rose-500/40 disabled:opacity-50 transition-colors"
+                    >
+                      {deletingId === tbl.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -253,7 +309,8 @@ export default function AdminTablesPage() {
             })}
           </div>
         )}
-      </main>
+        </main>
+      </div>
 
       {/* Add Table Modal */}
       {isAddOpen && (

@@ -86,3 +86,37 @@ async def test_table_qr_isolation(client: AsyncClient, manager_a_token: str, man
         headers={"Authorization": f"Bearer {manager_b_token}"},
     )
     assert qr_res.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_create_and_delete_table(client: AsyncClient, manager_a_token: str, manager_b_token: str):
+    """TEST-M2-04: Validates Manager can create and delete a table, with cross-tenant protection."""
+    list_res = await client.get(
+        "/api/v1/tables",
+        headers={"Authorization": f"Bearer {manager_a_token}"},
+    )
+    assert list_res.status_code == 200
+    existing_nums = {t["table_number"] for t in list_res.json()}
+    next_num = max(existing_nums, default=100) + 1
+
+    create_res = await client.post(
+        "/api/v1/tables",
+        json={"table_number": next_num, "name": f"Temp Patio {next_num}", "capacity": 4},
+        headers={"Authorization": f"Bearer {manager_a_token}"},
+    )
+    assert create_res.status_code == 201
+    table_id = create_res.json()["id"]
+
+    # Cross-tenant delete must fail with 404
+    bad_del = await client.delete(
+        f"/api/v1/tables/{table_id}",
+        headers={"Authorization": f"Bearer {manager_b_token}"},
+    )
+    assert bad_del.status_code == 404
+
+    # Same-tenant delete succeeds
+    del_res = await client.delete(
+        f"/api/v1/tables/{table_id}",
+        headers={"Authorization": f"Bearer {manager_a_token}"},
+    )
+    assert del_res.status_code == 200

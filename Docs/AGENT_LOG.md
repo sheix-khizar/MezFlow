@@ -902,3 +902,17 @@ This document serves as the authoritative, persistent operational log of all int
   - `npx tsc --noEmit`: 0 errors.
   - Backend auth pytest suite (`tests/test_auth.py`): 15/15 passing.
 - **Git Operations:** Committed onboarding & profile settings on `main`, fast-forwarded `NewMezflow`, and pushed to `origin/main`.
+
+
+### 3.46. Session 46 — 2026-12-18: Persistent Admin Sidebar on Tables Page & Table Deletion Feature
+- **User Prompt:** "Why sidebar goes ide in table tab, and there is no opton of deleting tables as well"
+- **Root Cause:** `/admin/tables` was a separate standalone page without the Admin sidebar, and `backend/app/api/v1/endpoints/tables.py` had no `DELETE` endpoint.
+- **Actions & Deliverables:**
+  - Added `DELETE /api/v1/tables/{table_id}` in [backend/app/api/v1/endpoints/tables.py](../../backend/app/api/v1/endpoints/tables.py) with multi-tenant isolation, `OCCUPIED` table deletion guard, and `TABLE_DELETED` audit logging.
+  - Added `test_create_and_delete_table` in [backend/tests/test_tables.py](../../backend/tests/test_tables.py).
+  - Extracted reusable [AdminSidebar.tsx](../../frontend/src/components/admin/AdminSidebar.tsx) and wired it into both [admin/page.tsx](../../frontend/src/app/(admin)/admin/page.tsx) (supporting `?tab=` deep linking) and [admin/tables/page.tsx](../../frontend/src/app/(admin)/admin/tables/page.tsx).
+  - Added a **Delete Table** (`Trash2`) button with confirmation and occupied-table protection on every table card in [admin/tables/page.tsx](../../frontend/src/app/(admin)/admin/tables/page.tsx).
+- **Verification:**
+  - `npx tsc --noEmit`: 0 errors.
+  - `pytest tests/test_tables.py -v`: 3/3 passing.
+- **Git Operations:** Committed sidebar & table deletion on `main`, fast-forwarded `NewMezflow`, and pushed to `origin/main`.

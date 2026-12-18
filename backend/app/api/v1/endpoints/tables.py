@@ -179,6 +179,61 @@ async def create_table(
     )
 
 
+@router.delete(
+    "/{table_id}",
+    tags=["Tables & QR Access"],
+    summary="Delete a physical dining table (Manager only)",
+)
+async def delete_table(
+    table_id: UUID,
+    request: Request,
+    current_user: User = Depends(require_manager()),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Deletes a physical table belonging to the manager's restaurant.
+    Blocks deletion if the table is currently occupied by an active dining party.
+    """
+    stmt = select(Table).where(
+        Table.id == table_id,
+        Table.restaurant_id == current_user.restaurant_id,
+    )
+    res = await db.execute(stmt)
+    table = res.scalar_one_or_none()
+    if not table:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Table not found.",
+        )
+
+    status_val = table.status.value if hasattr(table.status, "value") else str(table.status).lower()
+    if status_val == TableStatus.OCCUPIED.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Table #{table.table_number} is currently occupied and cannot be deleted.",
+        )
+
+    table_num = table.table_number
+    table_name = table.name
+    await db.delete(table)
+
+    forwarded = request.headers.get("X-Forwarded-For")
+    ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else None)
+    await record_audit_log(
+        db=db,
+        restaurant_id=current_user.restaurant_id,
+        user_id=current_user.id,
+        action="TABLE_DELETED",
+        resource_type="table",
+        resource_id=str(table_id),
+        details={"table_number": table_num, "name": table_name},
+        ip_address=ip,
+    )
+    await db.commit()
+
+    return {"message": f"Table #{table_num} deleted successfully.", "table_id": str(table_id)}
+
+
 @router.get(
     "/{table_id}/qr",
     response_model=TableQRGraphicResponse,
@@ -295,3 +350,58 @@ async def regenerate_table_qr(
         status=table.status.value if hasattr(table.status, "value") else str(table.status).lower(),
         created_at=table.created_at,
     )
+
+
+@router.delete(
+    "/{table_id}",
+    tags=["Tables & QR Access"],
+    summary="Delete a physical dining table (Manager only)",
+)
+async def delete_table(
+    table_id: UUID,
+    request: Request,
+    current_user: User = Depends(require_manager()),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Deletes a physical table belonging to the manager's restaurant.
+    Blocks deletion if the table is currently occupied by an active dining party.
+    """
+    stmt = select(Table).where(
+        Table.id == table_id,
+        Table.restaurant_id == current_user.restaurant_id,
+    )
+    res = await db.execute(stmt)
+    table = res.scalar_one_or_none()
+    if not table:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Table not found.",
+        )
+
+    status_val = table.status.value if hasattr(table.status, "value") else str(table.status).lower()
+    if status_val == TableStatus.OCCUPIED.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Table #{table.table_number} is currently occupied and cannot be deleted.",
+        )
+
+    table_num = table.table_number
+    table_name = table.name
+    await db.delete(table)
+
+    forwarded = request.headers.get("X-Forwarded-For")
+    ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else None)
+    await record_audit_log(
+        db=db,
+        restaurant_id=current_user.restaurant_id,
+        user_id=current_user.id,
+        action="TABLE_DELETED",
+        resource_type="table",
+        resource_id=str(table_id),
+        details={"table_number": table_num, "name": table_name},
+        ip_address=ip,
+    )
+    await db.commit()
+
+    return {"message": f"Table #{table_num} deleted successfully.", "table_id": str(table_id)}

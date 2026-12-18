@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import apiClient from "@/lib/api";
 import { useAuthStore } from "@/lib/authStore";
+import { AdminSidebar, AdminTabKey } from "@/components/admin/AdminSidebar";
 import { TableItem, PublicMenuResponse, MenuItem, MenuCategory } from "@/types/menu";
 import { getDishImage } from "@/lib/dishImages";
 import {
@@ -56,9 +57,21 @@ interface KDSSummary {
 export default function AdminDashboardPage() {
   const router = useRouter();
   const { user, token, setAuth, setLanguage, logout } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "menu" | "tables" | "staff" | "reports" | "settings"
-  >("overview");
+  const [activeTab, setActiveTab] = useState<AdminTabKey>("overview");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (
+      tab === "overview" ||
+      tab === "menu" ||
+      tab === "staff" ||
+      tab === "reports" ||
+      tab === "settings"
+    ) {
+      setActiveTab(tab);
+    }
+  }, []);
 
   // Live Data States
   const [tables, setTables] = useState<TableItem[]>([]);
@@ -608,159 +621,11 @@ export default function AdminDashboardPage() {
       )}
 
       {/* Sidebar Navigation */}
-      <aside className="w-64 glass-panel border-r border-surface-border p-6 flex flex-col justify-between hidden md:flex shrink-0">
-        <div>
-          {/* Brand Logo */}
-          <div className="flex items-center gap-2.5 mb-8">
-            <div className="w-9 h-9 rounded-xl bg-brand-500 flex items-center justify-center text-white font-black shadow-lg shadow-brand-500/30 text-sm">
-              M
-            </div>
-            <div>
-              <span className="font-extrabold text-white text-base tracking-tight block">
-                {menu?.restaurant_name || "MezFlow"}
-              </span>
-              <span className="text-[10px] text-brand-400 font-semibold uppercase tracking-wider block">
-                Management Console
-              </span>
-            </div>
-          </div>
-
-          {/* Navigation Links */}
-          <nav className="space-y-1.5 text-sm">
-            <button
-              type="button"
-              onClick={() => setActiveTab("overview")}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all ${
-                activeTab === "overview"
-                  ? "bg-brand-500 text-white shadow-lg shadow-brand-500/25 font-bold"
-                  : "text-slate-400 hover:text-white hover:bg-surface-card"
-              }`}
-            >
-              <TrendingUp className="w-4 h-4" />
-              <span>Operations Hub</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("menu")}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all ${
-                activeTab === "menu"
-                  ? "bg-brand-500 text-white shadow-lg shadow-brand-500/25 font-bold"
-                  : "text-slate-400 hover:text-white hover:bg-surface-card"
-              }`}
-            >
-              <UtensilsCrossed className="w-4 h-4" />
-              <span>Menu Management</span>
-            </button>
-
-            <Link
-              href="/admin/tables"
-              className="flex items-center justify-between px-3 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-surface-card transition-colors font-medium"
-            >
-              <div className="flex items-center gap-3">
-                <QrCode className="w-4 h-4 text-brand-400" />
-                <span>Tables & QR Codes</span>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-            </Link>
-
-            <Link
-              href="/kds"
-              target="_blank"
-              className="flex items-center justify-between px-3 py-2.5 rounded-xl text-brand-400 hover:text-white hover:bg-brand-500/10 transition-colors font-semibold"
-            >
-              <div className="flex items-center gap-3">
-                <ChefHat className="w-4 h-4" />
-                <span>Kitchen Display (KDS)</span>
-              </div>
-              <ExternalLink className="w-3 h-3 text-brand-400" />
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("staff")}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all ${
-                activeTab === "staff"
-                  ? "bg-brand-500 text-white shadow-lg shadow-brand-500/25 font-bold"
-                  : "text-slate-400 hover:text-white hover:bg-surface-card"
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>Staff Roles & RBAC</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("reports")}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all ${
-                activeTab === "reports"
-                  ? "bg-brand-500 text-white shadow-lg shadow-brand-500/25 font-bold"
-                  : "text-slate-400 hover:text-white hover:bg-surface-card"
-              }`}
-            >
-              <DollarSign className="w-4 h-4" />
-              <span>Shift Performance</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("settings")}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all ${
-                activeTab === "settings"
-                  ? "bg-brand-500 text-white shadow-lg shadow-brand-500/25 font-bold"
-                  : "text-slate-400 hover:text-white hover:bg-surface-card"
-              }`}
-            >
-              <Settings className="w-4 h-4" />
-              <span>Restaurant & Profile</span>
-            </button>
-          </nav>
-        </div>
-
-        {/* Manager User Info & Sign Out */}
-        <div className="pt-6 border-t border-surface-border">
-          <button
-            type="button"
-            onClick={() => setActiveTab("settings")}
-            className="w-full flex items-center justify-between mb-4 p-2 -mx-2 rounded-xl hover:bg-surface-card transition-colors text-left"
-            title="Edit Profile & Restaurant Settings"
-          >
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center font-bold text-xs shrink-0">
-                {user?.profile?.display_name?.charAt(0) || "M"}
-              </div>
-              <div className="truncate">
-                <div className="text-xs font-bold text-white truncate">
-                  {user?.profile?.display_name || "Manager"}
-                </div>
-                <div className="text-[10px] text-brand-400 font-medium capitalize">
-                  {user?.role || "Manager"} • Edit Profile
-                </div>
-              </div>
-            </div>
-            <Settings className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-          </button>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="flex-1 py-2 px-3 rounded-xl glass-panel text-xs text-rose-400 hover:bg-rose-500/10 font-semibold flex items-center justify-center gap-1.5 transition-colors border border-rose-500/20"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
-
-            <Link
-              href="/"
-              className="py-2 px-3 rounded-xl glass-panel text-xs text-slate-400 hover:text-white font-medium flex items-center justify-center transition-colors"
-              title="Home"
-            >
-              Home
-            </Link>
-          </div>
-        </div>
-      </aside>
+      <AdminSidebar
+        activeTab={activeTab}
+        restaurantName={menu?.restaurant_name}
+        onSelectTab={setActiveTab}
+      />
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
